@@ -682,3 +682,52 @@ a.list-row:hover { background: var(--surface-2); }
 .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 [hidden] { display: none !important; }
 a.card { display: block; }
+
+/* ── v0.2.1 phone & foldable fit fixes ───────────────────────────────────────── */
+/* Focus mode (Gym, Review, immersive scenarios) used the desktop 3-column grid on phones, squeezing the
+   page into a zero-width column. Phones always use a single column. */
+@media (max-width: 960px) {
+  body.focus-mode #app { grid-template-columns: minmax(0, 1fr); }
+  .crumbs > :not(:last-child) { display: none; }           /* only the current place */
+  .crumbs { flex: 1 1 auto; }
+  .top-search, .top-actions > * { flex: none; }
+  .top-actions { flex: none; gap: 4px; }
+  .timeline-bar { overflow-x: auto; scrollbar-width: none; }
+  .timeline-bar > div { flex-shrink: 0; min-width: 64px; }
+  .settings-section table { display: block; overflow-x: auto; }
+  .player-top { gap: var(--s-2); }
+}
+@media (max-width: 520px) {
+  .ai-status { padding: 0; width: 34px; justify-content: center; }  /* dot only; tap opens AI Settings */
+  .ai-status .lbl { display: none; }
+  .page { padding-left: var(--s-3); padding-right: var(--s-3); }
+  .hero h1, h1 { overflow-wrap: anywhere; }
+  .btn-row, .player-controls > .row { flex-wrap: wrap; }
+  .flash { min-height: 280px; }
+}
+/* Long words, titles and definitions wrap instead of running out of their row. */
+.list-row .grow, .brief-item, .card, .def, .primary-def, .headword { overflow-wrap: anywhere; }
+.list-row .grow * { overflow-wrap: anywhere; }
+/* Long chips (technique names) wrap onto two lines instead of being cut. */
+.chips .chip, a.chip { white-space: normal; height: auto; min-height: 28px; padding-top: 4px; padding-bottom: 4px; line-height: 1.3; text-align: left; }
+.customise-list .grow { white-space: normal; }
+/* Comfortable touch targets on touch screens. */
+@media (pointer: coarse) {
+  .chip { min-height: 34px; }
+  .icon-btn { width: 40px; height: 40px; }
+  .btn.sm, .btn.small { min-height: 36px; }
+  .sb-link { min-height: 44px; }
+}
+@media (max-width: 960px) {
+  .hide-m { display: none !important; }
+  .reader-bar { gap: 2px; }
+  .reader-bar .icon-btn { width: 36px; height: 36px; flex: none; }
+  .ai-head .title { display: none; }
+  .ai-head select { flex: 1; min-width: 0; }
+  .ai-head .icon-btn { flex: none; }
+}
+.search-field svg, .search svg { width: 18px; height: 18px; flex: none; }
+.empty svg { max-width: 56px; max-height: 56px; }
+@media (max-width: 560px) { .graph-wrap .graph-legend { display: none; } }
+@media (max-width: 600px) { #ask.row { flex-wrap: wrap; } #ask .search-field { flex: 1 1 100% !important; } }
+.customise-list .grow .tiny { display: inline-block; }

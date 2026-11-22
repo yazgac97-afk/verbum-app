@@ -61,7 +61,7 @@ METH = {
     'act_init': M(ACT, '<init>', 'V'), 'act_onCreate': M(ACT, 'onCreate', 'V', BUNDLE), 'reqFeature': M(ACT, 'requestWindowFeature', 'Z', 'I'),
     'getWindow': M(ACT, 'getWindow', WIN), 'statusColor': M(WIN, 'setStatusBarColor', 'V', 'I'), 'navColor': M(WIN, 'setNavigationBarColor', 'V', 'I'),
     'wv_init': M(WV, '<init>', 'V', CTX), 'wv_bg': M(WV, 'setBackgroundColor', 'V', 'I'), 'getSettings': M(WV, 'getSettings', WS),
-    'js': M(WS, 'setJavaScriptEnabled', 'V', 'Z'), 'dom': M(WS, 'setDomStorageEnabled', 'V', 'Z'), 'dbs': M(WS, 'setDatabaseEnabled', 'V', 'Z'),
+    'js': M(WS, 'setJavaScriptEnabled', 'V', 'Z'), 'dom': M(WS, 'setDomStorageEnabled', 'V', 'Z'), 'dbs': M(WS, 'setDatabaseEnabled', 'V', 'Z'), 'tzoom': M(WS, 'setTextZoom', 'V', 'I'),
     'fa': M(WS, 'setAllowFileAccess', 'V', 'Z'), 'faf': M(WS, 'setAllowFileAccessFromFileURLs', 'V', 'Z'), 'uaf': M(WS, 'setAllowUniversalAccessFromFileURLs', 'V', 'Z'),
     'media': M(WS, 'setMediaPlaybackRequiresUserGesture', 'V', 'Z'),
     'setChrome': M(WV, 'setWebChromeClient', 'V', WCC), 'addJs': M(WV, 'addJavascriptInterface', 'V', OBJ, STR), 'loadUrl': M(WV, 'loadUrl', 'V', STR),
@@ -171,6 +171,9 @@ def build_methods(ctx):
     a.const4(3, 1)
     for m in ('js', 'dom', 'dbs', 'fa', 'faf', 'uaf'): a.inv_virtual([2, 3], m)
     a.const4(3, 0); a.inv_virtual([2, 3], 'media')
+    # Text size is controlled inside the app (Settings → font size); stop the system font scale from
+    # enlarging WebView text on top of it, which broke layouts on phones with a large system font.
+    a.const16(3, 100); a.inv_virtual([2, 3], 'tzoom')
     a.new_inst(2, CH); a.inv_direct([2, T], 'ch_init'); a.inv_virtual([1, 2], 'setChrome')
     a.new_inst(2, BR); a.inv_direct([2, T], 'br_init'); a.const_str(3, 'VerbumAndroid'); a.inv_virtual([1, 2, 3], 'addJs')
     a.const_str(2, 'file:///android_asset/index.html'); a.inv_virtual([1, 2], 'loadUrl')
@@ -387,7 +390,7 @@ def manifest_tree():
         ('uses-sdk', [A('minSdkVersion', T_DEC, MIN_SDK), A('targetSdkVersion', T_DEC, TARGET_SDK)], []),
         ('uses-permission', [A('name', T_STR, 'android.permission.INTERNET')], []),
         ('application', [A('label', T_STR, 'Verbum'), A('icon', T_REF, 0x7f010000), A('allowBackup', T_BOOL, True), A('hardwareAccelerated', T_BOOL, True)], [
-            ('activity', [A('name', T_STR, PKG + '.MainActivity'), A('exported', T_BOOL, True), A('configChanges', T_HEX, 0x0FB0), A('windowSoftInputMode', T_HEX, 0x10)], [
+            ('activity', [A('name', T_STR, PKG + '.MainActivity'), A('exported', T_BOOL, True), A('configChanges', T_HEX, 0x1FB0), A('windowSoftInputMode', T_HEX, 0x10)], [
                 ('intent-filter', [], [
                     ('action', [A('name', T_STR, 'android.intent.action.MAIN')], []),
                     ('category', [A('name', T_STR, 'android.intent.category.LAUNCHER')], []),

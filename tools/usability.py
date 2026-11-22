@@ -5,7 +5,7 @@ import json, os, shutil, time, re, sys
 from playwright.sync_api import sync_playwright
 
 V01 = '/home/claude/out/Verbum-Web.html'
-V02 = '/home/claude/verbum/dist/index.html'
+V02 = '/home/claude/verbum-app/dist/index.html'
 APPDIR = '/tmp/verbum-ut'
 URL = 'file://' + APPDIR + '/index.html'
 SHOTS = '/home/claude/shots3'

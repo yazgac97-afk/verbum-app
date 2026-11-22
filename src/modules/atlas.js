@@ -241,7 +241,16 @@ class GraphView {
   fit() {
     const r = this.svg.getBoundingClientRect(), b = this.bounds();
     const k = Math.min(1.4, (r.width - 80) / (b.x1 - b.x0 || 1), (r.height - 100) / (b.y1 - b.y0 || 1));
-    this.k = Math.max(0.3, k); this.tx = r.width / 2 - ((b.x0 + b.x1) / 2) * this.k; this.ty = r.height / 2 - ((b.y0 + b.y1) / 2) * this.k; this.apply();
+    // On phones a whole-graph fit makes labels unreadable: keep a readable scale and start at the word
+    // itself (the graph can be dragged to follow the chain).
+    const minK = r.width < 900 ? 0.8 : 0.3;
+    this.k = Math.max(minK, k);
+    const root = this.g.roots[0];
+    const cx = this.k > k && root ? root.x + root.w / 2 + 40 : (b.x0 + b.x1) / 2;
+    const cy = this.k > k && root ? root.y : (b.y0 + b.y1) / 2;
+    this.tx = (this.k > k && root ? Math.min(r.width / 2, 24 + (root.w / 2) * this.k) - (root.x - 0) * this.k + 0 : r.width / 2 - cx * this.k);
+    if (!(this.k > k && root)) this.tx = r.width / 2 - cx * this.k;
+    this.ty = (this.k > k && root ? r.height * 0.42 : r.height / 2) - cy * this.k; this.apply();
   }
   zoomBy(f, cx, cy) {
     const r = this.svg.getBoundingClientRect(); cx = cx ?? r.width / 2; cy = cy ?? r.height / 2;
@@ -319,7 +328,7 @@ async function overview(out) {
   out.innerHTML = String(html`<div class="grid g2" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)">
     <div class="card"><div class="row between"><div class="eyebrow">${L('Ödünçleme haritası — senin kelimelerin', 'Borrowing map — your words')}</div>${srcBadge('DICT')}</div>
     <p class="small ink2" style="margin-top:8px">${L('Baktığın her kelime, kaynağın belirttiği ilk köken diline göre buraya düşer. Köken her kelimenin kendi kaynak kaydından hesaplanır.', 'Each word you look up lands here by the first source language its dictionary entry gives — computed from each word’s own source record.')}</p>
-    ${entries.length ? html`<div class="stack" style="margin-top:12px">${entries.map(([k, list]) => { const [to, from] = k.split('←'); return html`<div class="list-row" style="flex-wrap:wrap"><div style="min-width:180px"><strong>${langName(to, uiLang())}</strong> ← ${langName(from, uiLang())}</div><div class="grow chips">${list.slice(0, 18).map((c) => html`<a class="chip" href="#/atlas/${encodeURIComponent(c.word)}/${c.lang}">${c.word}</a>`)}</div><span class="badge plain">${list.length}</span></div>`; })}</div>`
+    ${entries.length ? html`<div class="stack" style="margin-top:12px">${entries.map(([k, list]) => { const [to, from] = k.split('←'); return html`<div class="list-row" style="flex-wrap:wrap"><div style="min-width:min(180px,100%)"><strong>${langName(to, uiLang())}</strong> ← ${langName(from, uiLang())}</div><div class="grow chips">${list.slice(0, 18).map((c) => html`<a class="chip" href="#/atlas/${encodeURIComponent(c.word)}/${c.lang}">${c.word}</a>`)}</div><span class="badge plain">${list.length}</span></div>`; })}</div>`
       : html`<div class="empty" style="margin-top:12px"><h3>${L('Harita henüz boş', 'The map is empty so far')}</h3><p>${L('Sözlükte ya da Kelime Akademisi’nde kelimeler açtıkça dolacak.', 'It fills as you open words in the Lexicon or Vocabulary Academy.')}</p><a class="btn primary" href="#/academy">${L('Akademiye git', 'Go to the Academy')}</a></div>`}</div>
     <div class="card"><div class="eyebrow">${L('Kaydedilen keşifler', 'Saved discoveries')}</div>
       ${notes.length ? html`<div class="stack" style="margin-top:10px">${notes.slice(0, 12).map((n) => html`<div class="list-row" style="align-items:flex-start"><div class="grow"><div class="small"><strong>${n.title}</strong></div><div class="tiny muted" style="white-space:pre-wrap">${n.text}</div></div></div>`)}</div>` : html`<p class="small muted" style="margin-top:8px">${L('Bir kelimenin grafiğinde ', 'Use ')}${icon('bookmark')}${L(' ile keşiflerini kaydet.', ' in a word’s graph to save discoveries.')}</p>`}</div></div>`);
