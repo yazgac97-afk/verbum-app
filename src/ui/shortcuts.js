@@ -1,0 +1,87 @@
+import { state, setSetting, L, toast } from '../core/state.js';
+import { html, $, esc } from '../core/util.js';
+import { modal } from './components.js';
+import { openPalette, paletteOpen, closePalette } from './palette.js';
+import { toggleAiPanel, aiPanelState, closeAiFocus } from './aipanel.js';
+import { saveNote } from '../core/notebook.js';
+
+// Keyboard shortcuts (spec §13). Ctrl = Cmd on macOS. Single-key shortcuts (N, R, ?) are user-
+// configurable in Settings and never fire while typing in a field.
+// Screens register what Save / Submit / Next / Repeat / Start-Pause mean for them via setActions().
+let actions = {};
+export const setActions = (a) => { actions = a || {}; };
+export const clearActions = () => { actions = {}; };
+globalThis.verbumSetActions = setActions;
+
+export const SHORTCUTS = () => [
+  ['Ctrl K', L('Komut paleti', 'Command palette')],
+  ['Ctrl F', L('Sözlükte ara', 'Search the lexicon')],
+  ['Ctrl N', L('Yeni not', 'New note')],
+  ['Ctrl S', L('Kaydet (bulunduğun ekranda)', 'Save (on the current screen)')],
+  ['Ctrl Enter', L('Gönder / cevapla', 'Submit')],
+  ['Ctrl J', L('AI panelini aç/kapat', 'Toggle AI panel')],
+  ['Ctrl B', L('Kenar çubuğunu daralt/genişlet', 'Collapse/expand sidebar')],
+  ['Space', L('Başlat / duraklat (alıştırma, kart)', 'Start / pause (exercise, card)')],
+  ['Esc', L('Kapat / geri', 'Close / back')],
+  [(state.settings.shortcuts.next || 'n').toUpperCase(), L('Sonraki', 'Next')],
+  [(state.settings.shortcuts.repeat || 'r').toUpperCase(), L('Tekrarla / sesli oku', 'Repeat / replay audio')],
+  [state.settings.shortcuts.help || '?', L('Bu yardım', 'This help')],
+  ['1 – 4', L('Seçenek seç / kart notu', 'Pick option / grade card')],
+];
+
+export function showHelp() {
+  if (document.querySelector('.modal .shortcut-table')) return;
+  modal(String(html`<div class="row between"><h2 style="margin:0">${L('Klavye kısayolları', 'Keyboard shortcuts')}</h2><button class="icon-btn" data-close aria-label="${L('Kapat', 'Close')}">✕</button></div>
+    <table class="shortcut-table" style="margin-top:14px">${SHORTCUTS().map(([k, d]) => html`<tr><td>${k.split(' ').map((x) => html`<kbd>${x}</kbd> `)}</td><td>${d}</td></tr>`)}</table>
+    <p class="small muted" style="margin-top:12px">${L('Tek tuşlu kısayolları Ayarlar → Kısayollar bölümünden değiştirebilirsin.', 'Single-key shortcuts can be changed in Settings → Shortcuts.')} <a href="#/settings/shortcuts" data-close>${L('Aç', 'Open')}</a></p>`));
+}
+
+export function newNote(prefill = '') {
+  const m = modal(String(html`<h2 style="margin:0 0 12px">${L('Yeni not', 'New note')}</h2>
+    <input class="input" id="nt" placeholder="${L('Başlık (isteğe bağlı)', 'Title (optional)')}" value="${state.context?.title || ''}">
+    <textarea class="input" id="nx" rows="7" style="margin-top:8px" placeholder="${L('Notun…', 'Your note…')}">${prefill}</textarea>
+    <div class="row" style="justify-content:space-between;margin-top:12px"><span class="tiny muted">${state.context?.label ? L('Bağlam: ', 'Context: ') + state.context.label : ''}</span><div class="row"><button class="btn" data-close>${L('Vazgeç', 'Cancel')}</button><button class="btn primary" id="ns">${L('Kaydet', 'Save')} <kbd>Ctrl S</kbd></button></div></div>`));
+  const save = async () => { const t = $('#nx', m.el).value; if (!t.trim()) { $('#nx', m.el).focus(); return; } await saveNote({ title: $('#nt', m.el).value.trim(), text: t }); m.close(); };
+  $('#ns', m.el).onclick = save;
+  m.el.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'Enter')) { e.preventDefault(); e.stopPropagation(); save(); } });
+  setTimeout(() => $('#nx', m.el).focus(), 30);
+}
+
+const typing = (t) => t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+
+export function initShortcuts() {
+  document.addEventListener('keydown', (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (mod && k === 'k') { e.preventDefault(); paletteOpen() ? closePalette() : openPalette(); return; }
+    if (paletteOpen()) return; // the palette handles its own keys
+    if (mod && k === 'f') { e.preventDefault(); const q = document.querySelector('#page [data-search]'); if (q) { q.focus(); q.select?.(); } else location.hash = '#/lexicon'; return; }
+    if (mod && k === 'n') { e.preventDefault(); newNote(); return; }
+    if (mod && k === 'j') { e.preventDefault(); toggleAiPanel(); return; }
+    if (mod && k === 'b') { e.preventDefault(); setSetting('sidebar.collapsed', !state.settings.sidebar.collapsed); return; }
+    if (document.querySelector('.modal-back')) {
+      if (k === 'Escape') { e.preventDefault(); const back = document.querySelectorAll('.modal-back'); back[back.length - 1].querySelector('[data-close]')?.click() || back[back.length - 1].remove(); }
+      return;
+    }
+    if (mod && k === 's') { e.preventDefault(); if (actions.save) actions.save(); else toast(L('Bu ekranda kaydedilecek bir şey yok.', 'Nothing to save on this screen.'), 'info', 1600); return; }
+    if (mod && k === 'Enter') { if (actions.submit) { e.preventDefault(); actions.submit(); } return; }
+    if (k === 'Escape') {
+      if (document.querySelector('.menu')) { document.querySelector('.menu').remove(); return; }
+      if (document.body.classList.contains('nav-open')) { document.body.classList.remove('nav-open'); return; }
+      if (aiPanelState().focus) { closeAiFocus(); return; }
+      if (typing(e.target)) { e.target.blur(); return; }
+      if (actions.back) { actions.back(); return; }
+      if (document.body.classList.contains('focus-mode')) { document.body.classList.remove('focus-mode'); return; }
+      if (state.route.params[0] != null) history.back();
+      return;
+    }
+    if (typing(e.target) || mod || e.altKey) return;
+    const sc = state.settings.shortcuts;
+    if (e.key === (sc.help || '?')) { e.preventDefault(); showHelp(); return; }
+    if (k === ' ' && actions.toggle) { e.preventDefault(); actions.toggle(); return; }
+    if (k === (sc.next || 'n') && actions.next) { e.preventDefault(); actions.next(); return; }
+    if (k === (sc.repeat || 'r') && actions.repeat) { e.preventDefault(); actions.repeat(); return; }
+    if (/^[1-9]$/.test(k) && actions.pick) { e.preventDefault(); actions.pick(Number(k)); return; }
+    if (k === 'h' && actions.hint) { e.preventDefault(); actions.hint(); return; }
+  });
+}

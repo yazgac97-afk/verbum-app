@@ -1,0 +1,10 @@
+node_modules/
+dist/
+out/
+__pycache__/
+# Signing keys never go into the repository (stored as the VERBUM_SIGNING_KEY Actions secret)
+*.pem
+*.key
+*.jks
+*.keystore
+.env

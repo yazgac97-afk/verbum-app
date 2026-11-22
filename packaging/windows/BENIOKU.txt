@@ -1,0 +1,19 @@
+VERBUM 0.2 — Windows
+
+KURULUM
+1. Bu ZIP'i bir klasöre çıkarın (sağ tık > Tümünü ayıkla).
+2. "Verbum-Kur.bat" dosyasına çift tıklayın.
+3. Verbum kendi penceresinde açılır; Masaüstü ve Başlat menüsüne "Verbum" kısayolu eklenir.
+
+GÜNCELLEME
+Yeni sürümün ZIP'ini çıkarıp yine "Verbum-Kur.bat"a tıklayın. Kartlarınız, kitaplarınız ve ilerlemeniz korunur.
+
+NOTLAR
+- Yönetici izni gerekmez. Uygulama Microsoft Edge (yoksa Chrome) ile kendi penceresinde çalışır.
+- Veriler yalnızca bu bilgisayarda: %LOCALAPPDATA%\Verbum\Profile
+- AI için: sol menüde Kişisel > Yapay Zekâ Ayarları. Sağlayıcıyı seçin (Anthropic, OpenAI, Gemini ya da uyumlu),
+  anahtarı yapıştırın, Kaydet, Bağlantıyı test et. Anahtar bu bilgisayarda şifreli saklanır
+  (okunamayan WebCrypto anahtarı ile; Windows Kimlik Bilgisi Yöneticisi değildir). En güçlü kurulum: proxy modu.
+- v0.1'den güncellerken: ilk açılışta tüm verilerin otomatik yedeği alınır (Ayarlar > Veri ve yedek).
+- Telefon ile ilerlemeyi taşımak için: Ayarlar > Dışa aktar / İçe aktar.
+- Kaldırmak için "Verbum-Kaldir.bat" (verileriniz silinmez).

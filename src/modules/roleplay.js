@@ -1,0 +1,67 @@
+import { html, $, md, uid } from '../core/util.js';
+import { L, state, toast } from '../core/state.js';
+import { icon, spinner, srcBadge } from '../ui/components.js';
+import { ai, aiJSON, aiReady } from '../ai/client.js';
+import { db } from '../core/db.js';
+import { addCard } from '../srs/srs.js';
+import { runAI } from './shared.js';
+
+// Shared conversation simulator used by the Communication Lab and the Lowndes × Yes! lab.
+// The character adapts to what the user actually says (no fixed script); evaluation is separate.
+export const MODES = [
+  ['beginner', 'Başlangıç', 'Beginner', 'The character is friendly, patient and gives openings.'],
+  ['professional', 'Profesyonel', 'Professional', 'The character is realistic: polite but busy, with genuine interests and limits.'],
+  ['advanced', 'İleri', 'Advanced', 'The character is sharp, sceptical, tests vague claims and changes topic if bored.'],
+  ['pressure', 'Yüksek baskı', 'High pressure', 'The character is under time pressure, interrupts, pushes back hard and raises objections.'],
+  ['improv', 'Doğaçlama', 'Improvisation', 'Introduce one unexpected twist every few turns (new person joins, surprising fact, topic change).'],
+];
+
+export function roleplay(el, { scenario, modeId = 'professional', strategy = '', grounding = '', onDone }) {
+  const lang = state.settings.lang;
+  const mode = MODES.find((m) => m[0] === modeId) || MODES[1];
+  const history = [];
+  const sys = `You are role-playing a character in a conversation-practice simulator. Stay fully in character; never coach during the conversation.
+SCENARIO: ${L(scenario.bgTr, scenario.bgEn)}
+YOUR CHARACTER: ${L(scenario.who.tr, scenario.who.en)}
+DIFFICULTY: ${mode[3]}
+React naturally and specifically to what the user actually says: warm up if they build rapport, cool down if they are pushy, generic or self-centred. Keep replies short (1–4 sentences), like real speech. Speak ${lang === 'tr' ? 'Turkish' : 'English'}. If the user writes [END], reply only with a natural closing line.`;
+  el.innerHTML = String(html`
+    <div class="card"><div class="row between"><div><div class="caps">${L('Senaryo', 'Scenario')} · ${L(mode[1], mode[2])}</div><h3 style="margin-top:4px">${L(scenario.tr, scenario.en)}</h3></div><button class="btn small" id="end">${L('Bitir ve değerlendir', 'End & evaluate')}</button></div>
+      <p class="small ink2">${L(scenario.bgTr, scenario.bgEn)}</p><p class="small"><strong>${L('Hedefin:', 'Your objective:')}</strong> ${L(scenario.goalTr, scenario.goalEn)}</p>
+      <p class="small"><strong>${L('Karşındaki:', 'Your interlocutor:')}</strong> ${L(scenario.who.tr, scenario.who.en)}</p>
+      ${strategy ? html`<p class="small"><strong>${L('Seçtiğin strateji:', 'Your chosen strategy:')}</strong> ${strategy}</p>` : ''}</div>
+    <div class="chat" id="chat" style="margin-top:14px"></div>
+    <div class="composer"><textarea class="input" id="msg" placeholder="${L('İlk sözünü yaz… (Enter gönderir, Shift+Enter yeni satır)', 'Say your first line… (Enter sends, Shift+Enter new line)')}"></textarea><button class="btn primary" id="send">${icon('arrow')}</button></div>
+    <div id="eval"></div>`);
+  const chat = $('#chat', el);
+  const add = (role, text) => { const d = document.createElement('div'); d.className = 'msg ' + (role === 'user' ? 'user' : 'ai'); d.innerHTML = `<div class="who">${role === 'user' ? L('Sen', 'You') : L('Karakter', 'Character')}</div>${md(text)}`; chat.appendChild(d); d.scrollIntoView({ block: 'end', behavior: 'smooth' }); return d; };
+  const send = async () => {
+    const v = $('#msg', el).value.trim(); if (!v) return;
+    if (!(await aiReady())) { toast(L('Yapay zekâ yapılandırılmadı — Yapay Zekâ Ayarları açılıyor.', 'AI is not configured — opening AI Settings.'), 'warn'); location.hash = '#/aisettings'; return; }
+    $('#msg', el).value = '';
+    add('user', v); history.push({ role: 'user', content: v });
+    const d = add('ai', '…');
+    try {
+      const r = await ai({ system: sys, messages: history, maxTokens: 300, onText: (full) => { d.innerHTML = `<div class="who">${L('Karakter', 'Character')}</div>${md(full)}`; } });
+      history.push({ role: 'assistant', content: r });
+    } catch (e) { d.innerHTML = `<div class="notice bad">${e.message}</div>`; history.pop(); }
+  };
+  $('#send', el).onclick = send;
+  $('#msg', el).addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+  $('#end', el).onclick = async () => {
+    if (history.filter((h) => h.role === 'user').length < 2) { toast(L('Değerlendirme için biraz daha konuş.', 'Talk a little more before evaluating.')); return; }
+    const transcript = history.map((h) => `${h.role === 'user' ? 'USER' : 'CHARACTER'}: ${h.content}`).join('\n');
+    const ev = $('#eval', el);
+    ev.innerHTML = '<div class="card" style="margin-top:14px"></div>';
+    const text = await runAI(ev.firstChild, {
+      system: `You are VERBUM's Conversation Coach. Evaluate the USER only, from the transcript. Never infer personality or honesty. ${grounding ? 'When you name a technique from the user\'s books, use ONLY the techniques listed in GROUNDING and cite them exactly as given (book + number). Do not invent techniques or attribute ideas to the authors that are not in GROUNDING.' : ''}`,
+      prompt: `Objective: ${L(scenario.goalTr, scenario.goalEn)}\n${strategy ? 'Chosen strategy: ' + strategy + '\n' : ''}${grounding ? 'GROUNDING (source-derived techniques the user studied):\n' + grounding + '\n' : ''}\nTRANSCRIPT\n${transcript}\n\nReturn: (1) scores 1–5 with one-line reasons for clarity, appropriateness, listening, rapport, persuasive reasoning; (2) ${grounding ? 'which listed techniques the user actually applied (quote their line) and which would have helped' : 'what worked and what did not, quoting the user\'s lines'}; (3) three better alternative responses to the weakest moment; (4) two reflection questions; (5) one follow-up exercise.`,
+    });
+    if (text) {
+      await db.put('sessions', { id: uid('ses'), kind: 'conversation', scenario: scenario.id, mode: modeId, at: new Date().toISOString(), transcript, feedback: text });
+      ev.insertAdjacentHTML('beforeend', String(html`<div class="row" style="margin-top:10px"><button class="btn" id="mk">${icon('bookmark')}${L('Bu senaryoyu tekrar planına ekle', 'Schedule this scenario for review')}</button></div>`));
+      $('#mk', ev).onclick = async () => { await addCard({ kind: 'custom', ref: 'scenario:' + scenario.id, front: L('Senaryo: ', 'Scenario: ') + L(scenario.tr, scenario.en), back: L(scenario.goalTr, scenario.goalEn), deck: L('Senaryolar', 'Scenarios') }); toast(L('Planlandı.', 'Scheduled.'), 'ok'); };
+      onDone && onDone(text);
+    }
+  };
+}

@@ -1,0 +1,79 @@
+# Builds Verbum (web, Android APK, Windows package) and publishes a GitHub Release.
+# Trigger: push a tag like v0.3.0 (must match "version" in package.json).
+# Requires the repository secret VERBUM_SIGNING_KEY (PEM private key + certificate used for every
+# Verbum APK). Without the same key, new APKs would not install over the existing app.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Check tag matches package.json
+        run: |
+          V=$(node -p "require('./package.json').version")
+          if [ "v$V" != "$GITHUB_REF_NAME" ]; then echo "::error::Tag $GITHUB_REF_NAME does not match package.json version v$V"; exit 1; fi
+
+      - run: npm ci
+
+      - name: Unit tests
+        run: node --test test/core.test.mjs test/v02.test.mjs
+
+      - name: Build web app
+        run: node build.mjs
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: pip install cryptography
+
+      - name: Write signing key
+        env:
+          SIGNING_KEY: ${{ secrets.VERBUM_SIGNING_KEY }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then echo "::error::Repository secret VERBUM_SIGNING_KEY is missing"; exit 1; fi
+          umask 077
+          printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/verbum-release-key.pem"
+
+      - name: Build Android APK
+        env:
+          VERBUM_REQUIRE_KEY: '1'
+        run: |
+          mkdir -p out
+          python3 packaging/android/build_apk.py dist/index.html packaging/android/icon-192.png out/Verbum.apk "$RUNNER_TEMP/verbum-release-key.pem"
+          rm -f "$RUNNER_TEMP/verbum-release-key.pem"
+
+      - name: Build Windows package and web file
+        run: |
+          rm -rf "$RUNNER_TEMP/w" && mkdir -p "$RUNNER_TEMP/w/Verbum/app"
+          cp packaging/windows/install.ps1 packaging/windows/uninstall.ps1 packaging/windows/BENIOKU.txt packaging/windows/Verbum-Kur.bat packaging/windows/Verbum-Kaldir.bat "$RUNNER_TEMP/w/Verbum/"
+          cp packaging/windows/verbum.ico dist/index.html "$RUNNER_TEMP/w/Verbum/app/"
+          (cd "$RUNNER_TEMP/w" && zip -qr "$GITHUB_WORKSPACE/out/Verbum-Windows.zip" Verbum)
+          cp dist/index.html out/Verbum-Web.html
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Verbum ${{ github.ref_name }}
+          body: |
+            **Android:** Verbum.apk dosyasını telefondan indirip aç; mevcut uygulamanın üzerine kurulur, verilerin korunur.
+            **Windows:** Verbum-Windows.zip'i çıkar, Verbum-Kur.bat'a çift tıkla.
+            **Web:** Verbum-Web.html'i tarayıcıda aç.
+          files: |
+            out/Verbum.apk
+            out/Verbum-Windows.zip
+            out/Verbum-Web.html
