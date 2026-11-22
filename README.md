@@ -9,8 +9,9 @@ Android'de yeni APK eskisinin üzerine kurulur; kartlar, kitaplar ve ilerleme ko
 
 ## Yeni sürüm çıkarmak
 1. `package.json` içindeki `version` değerini artır (ör. `0.3.0`).
-2. `git tag v0.3.0 && git push origin v0.3.0`
-3. GitHub Actions web, APK ve Windows paketini derleyip Release'e ekler.
+2. GitHub'da Releases → **Draft a new release** → etiket `v0.3.0` → **Publish release**
+   (ya da `git tag v0.3.0 && git push origin v0.3.0`).
+3. GitHub Actions web, APK ve Windows paketini derleyip birkaç dakika içinde Release'e ekler.
 
 APK imzası için repo ayarlarında `VERBUM_SIGNING_KEY` adlı Actions secret'ı gerekir. Bu anahtar
 repoya asla eklenmez; kaybolursa yeni APK'lar eski uygulamanın üzerine kurulamaz.

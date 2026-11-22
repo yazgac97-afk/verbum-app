@@ -1,12 +1,19 @@
 # Builds Verbum (web, Android APK, Windows package) and publishes a GitHub Release.
-# Trigger: push a tag like v0.3.0 (must match "version" in package.json).
+# Trigger: publish a release on GitHub (Releases → Draft a new release → tag v0.3.0 → Publish),
+# or push a tag like v0.3.0 from git. The tag must match "version" in package.json.
 # Requires the repository secret VERBUM_SIGNING_KEY (PEM private key + certificate used for every
 # Verbum APK). Without the same key, new APKs would not install over the existing app.
 name: Release
 
 on:
+  release:
+    types: [published]
   push:
     tags: ['v*']
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -68,6 +75,7 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ github.ref_name }}
           name: Verbum ${{ github.ref_name }}
           body: |
             **Android:** Verbum.apk dosyasını telefondan indirip aç; mevcut uygulamanın üzerine kurulur, verilerin korunur.
