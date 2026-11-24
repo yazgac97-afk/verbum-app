@@ -1,4 +1,4 @@
-import { state, setSetting, L, toast } from '../core/state.js';
+import { state, setSetting, L, toast, THEMES } from '../core/state.js';
 import { html, esc, $ } from '../core/util.js';
 import { foldKey } from '../core/turkish.js';
 import { db } from '../core/db.js';
@@ -21,9 +21,9 @@ export function commands() {
     { t: L('Kelime ara', 'Look up a word'), s: 'Ctrl+F', icon: 'search', run: go('#/lexicon') },
     { t: L('Tekrar oturumu başlat', 'Start review session'), s: L('Tekrar', 'Review'), icon: 'repeat', run: go('#/review') },
     { t: L('Karışık pratik başlat', 'Start mixed practice'), s: L('Pratik Salonu', 'Practice Gym'), icon: 'play', run: go('#/gym/play/mixed/all') },
-    { t: L('Tema: Gece Yarısı', 'Theme: Midnight'), s: s.theme === 'midnight' ? '✓' : '', icon: 'moon', run: () => setSetting('theme', 'midnight') },
-    { t: L('Tema: Kâğıt', 'Theme: Paper'), s: s.theme === 'paper' ? '✓' : '', icon: 'book', run: () => setSetting('theme', 'paper') },
-    { t: L('Tema: Açık', 'Theme: Light'), s: s.theme === 'light' ? '✓' : '', icon: 'sun', run: () => setSetting('theme', 'light') },
+    { t: L('Görünüm ayarları', 'Appearance settings'), s: L('tema, vurgu, yazı boyutu', 'theme, accent, text size'), icon: 'palette', run: go('#/appearance') },
+    ...Object.entries(THEMES).map(([id, th]) => ({ t: L('Tema: ', 'Theme: ') + L(th.tr, th.en), s: s.theme === id ? '✓' : '', icon: th.dark ? 'moon' : 'sun', run: () => setSetting('theme', id) })),
+    { t: L('Yüksek kontrast', 'High contrast') + ': ' + (s.contrast === 'high' ? L('kapat', 'off') : L('aç', 'on')), s: '', icon: 'contrast', run: () => setSetting('contrast', s.contrast === 'high' ? 'normal' : 'high') },
     { t: s.lang === 'tr' ? 'Switch interface to English' : 'Arayüzü Türkçe yap', s: 'TR / EN', icon: 'globe', run: () => setSetting('lang', s.lang === 'tr' ? 'en' : 'tr') },
     { t: s.sidebar.collapsed ? L('Kenar çubuğunu genişlet', 'Expand sidebar') : L('Kenar çubuğunu daralt', 'Collapse sidebar'), s: 'Ctrl+B', icon: 'sidebar', run: () => setSetting('sidebar.collapsed', !s.sidebar.collapsed) },
     { t: L('Yoğunluk: ', 'Density: ') + (s.density === 'compact' ? L('rahat', 'comfortable') : L('sıkı', 'compact')), s: '', icon: 'sliders', run: () => setSetting('density', s.density === 'compact' ? 'comfortable' : 'compact') },

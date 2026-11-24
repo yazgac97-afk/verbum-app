@@ -1,6 +1,6 @@
 {
   "name": "verbum",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -17,6 +17,7 @@
     "esbuild": "^0.28.2",
     "jsdom": "^31.0.1",
     "jszip": "^3.10.2",
+    "lucide": "^1.78.0",
     "pdfjs-dist": "^4.10.38",
     "ts-fsrs": "^5.4.2"
   },

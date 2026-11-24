@@ -30,7 +30,7 @@ export async function initAiPanel(el) {
   mode = state.settings.defaultAiMode && MODES.some((m) => m[0] === state.settings.defaultAiMode) ? state.settings.defaultAiMode : 'lexicographer';
   history = (await db.get('sessions', HKEY))?.history || [];
   draw();
-  if (state.settings.aiPanel.open && window.innerWidth > 960) openPanel();
+  if (state.settings.aiPanel.open && window.innerWidth >= 1360) openPanel();
   document.addEventListener('verbum:context', drawCtx);
 }
 
@@ -61,7 +61,7 @@ function draw() {
     <div class="resize" title="${L('Genişliği ayarla', 'Resize')}"></div>
     <div class="ai-head" id="apHead">
       <span class="title">${L('AI Mentor', 'AI Mentor')}</span>
-      <select class="input" id="apMode" style="height:30px;width:auto;font-size:var(--t-xs)" aria-label="${L('Mod', 'Mode')}">${MODES.map((m) => html`<option value="${m[0]}" ${m[0] === mode ? 'selected' : ''}>${L(m[1], m[2])}</option>`)}</select>
+      <select class="input" id="apMode" aria-label="${L('Mod', 'Mode')}">${MODES.map((m) => html`<option value="${m[0]}" ${m[0] === mode ? 'selected' : ''}>${L(m[1], m[2])}</option>`)}</select>
       <button class="icon-btn" data-pm="dock" title="${L('Sabitle (yan panel)', 'Dock')}" aria-label="${L('Sabitle', 'Dock')}">${icon('dock')}</button>
       <button class="icon-btn" data-pm="float" title="${L('Yüzen pencere', 'Float')}" aria-label="${L('Yüzen pencere', 'Float')}">${icon('float')}</button>
       <button class="icon-btn" data-pm="focus" title="${L('Odak modu', 'Focus mode')}" aria-label="${L('Odak modu', 'Focus mode')}">${icon('expand')}</button>
@@ -71,11 +71,11 @@ function draw() {
     <div class="ai-body" id="apBody" aria-live="polite"></div>
     <div class="ai-compose">
       <div class="quick" id="apQuick"></div>
-      <div class="composer" style="position:static;padding:0;background:none;border:0;box-shadow:none">
-        <textarea class="input" id="apIn" rows="2" placeholder="${L('Sor… (Enter gönderir, Shift+Enter yeni satır)', 'Ask… (Enter sends, Shift+Enter new line)')}"></textarea>
-        <button class="btn primary" id="apSend" aria-label="${L('Gönder', 'Send')}">${icon('arrow')}</button>
+      <div class="composer">
+        <textarea class="input" id="apIn" rows="1" placeholder="${L('Sor… (Enter gönderir)', 'Ask… (Enter sends)')}" aria-label="${L('Mesaj', 'Message')}"></textarea>
+        <button class="btn primary" id="apSend" aria-label="${L('Gönder', 'Send')}" title="${L('Gönder', 'Send')}">${icon('up')}</button>
       </div>
-      <div class="row between tiny muted" style="margin-top:6px"><button class="btn ghost sm" id="apClear">${icon('trash')}${L('Temizle', 'Clear')}</button><a href="#/aisettings">${L('Yapay Zekâ Ayarları', 'AI Settings')}</a></div>
+      <div class="row between tiny muted" style="margin-top:6px"><button class="btn ghost sm" id="apClear">${icon('trash')}<span>${L('Temizle', 'Clear')}</span></button><a href="#/aisettings">${L('Yapay Zekâ Ayarları', 'AI Settings')}</a></div>
     </div>`);
   $('#apClose', root).onclick = closePanel;
   $('#apMode', root).onchange = (e) => { mode = e.target.value; drawCtx(); };
@@ -165,7 +165,7 @@ function bubble(role, text, refs) {
   const d = document.createElement('div');
   d.className = 'msg ' + (role === 'user' ? 'user' : 'ai');
   d.innerHTML = role === 'user' ? `<div class="who">${esc(L('Sen', 'You'))}</div>${md(text)}` : `<div class="who">Verbum ${String(srcBadge('AI'))}</div><div class="ai-out">${md(text)}</div>${refs ? `<details class="tiny muted"><summary>${esc(L('Kaynaklar', 'Sources'))}</summary>${refs}</details>` : ''}
-    <div class="msg-actions"><button class="btn ghost sm" data-a="copy">${String(icon('copy'))}${esc(L('Kopyala', 'Copy'))}</button><button class="btn ghost sm" data-a="note">${String(icon('note'))}${esc(L('Deftere', 'To notebook'))}</button><button class="btn ghost sm" data-a="cards">${String(icon('layers'))}${esc(L('Kart üret', 'Make flashcards'))}</button></div>`;
+    <div class="msg-actions"><button class="icon-btn sm" data-a="copy" title="${esc(L('Kopyala', 'Copy'))}" aria-label="${esc(L('Kopyala', 'Copy'))}">${String(icon('copy'))}</button><button class="icon-btn sm" data-a="note" title="${esc(L('Deftere kaydet', 'Save to notebook'))}" aria-label="${esc(L('Deftere kaydet', 'Save to notebook'))}">${String(icon('note'))}</button><button class="icon-btn sm" data-a="cards" title="${esc(L('Kart üret', 'Make flashcards'))}" aria-label="${esc(L('Kart üret', 'Make flashcards'))}">${String(icon('layers'))}</button></div>`;
   d.dataset.text = text;
   d.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => msgAction(b.dataset.a, d.dataset.text)));
   body.appendChild(d);

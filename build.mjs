@@ -24,18 +24,17 @@ const face = (family, pkg, file, weight, style, sub) => {
 };
 const fonts = [];
 for (const sub of ['latin', 'latin-ext']) {
-  for (const [w, st] of [[400, 'normal'], [400, 'italic'], [500, 'normal'], [600, 'normal']]) fonts.push(face('EB Garamond', 'eb-garamond', `eb-garamond-${sub}-${w}-${st}.woff2`, w, st, sub));
-  for (const w of [400, 500, 600]) fonts.push(face('Inter', 'inter', `inter-${sub}-${w}-normal.woff2`, w, 'normal', sub));
+  for (const [w, st] of [[400, 'normal'], [400, 'italic'], [500, 'normal'], [600, 'normal'], [700, 'normal']]) fonts.push(face('Inter', 'inter', `inter-${sub}-${w}-${st}.woff2`, w, st, sub));
 }
 fonts.push(face('Amiri', 'amiri', 'amiri-arabic-400-normal.woff2', 400, 'normal', 'arabic'));
 const css = fs.readFileSync(path.join(root, 'src/styles/app.css'), 'utf8');
 const worker = fs.readFileSync(path.join(root, 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs'), 'utf8');
 
 const htmlDoc = `<!DOCTYPE html>
-<html lang="tr" data-theme="dark"><head><meta charset="utf-8">
+<html lang="tr" data-theme="graphite" data-density="comfortable"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
-<meta name="theme-color" content="#16151a">
+<meta name="theme-color" content="#121212">
 <title>Verbum</title>
 <style>${fonts.join('')}${css}</style>
 </head><body><div id="app"></div>

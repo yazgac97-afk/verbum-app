@@ -41,7 +41,7 @@ async function sidebarHtml() {
   };
   const recents = (s.recents || []).filter((r) => SCREENS[r.id] && !fav.includes(r.id)).slice(0, 4);
   return html`
-    <div class="sb-head"><a class="wordmark" href="#/today" aria-label="Verbum"><span class="v">V</span><span class="rest">ERBUM</span></a><span class="grow"></span>
+    <div class="sb-head"><a class="wordmark" href="#/today" aria-label="Verbum"><span class="v">V</span><span class="rest">Verbum</span></a><span class="grow"></span>
       <button class="icon-btn collapse-btn" id="sbCollapse" aria-label="${L('Kenar çubuğunu daralt', 'Collapse sidebar')}" title="${L('Daralt', 'Collapse')} (Ctrl+B)">${icon('sidebar')}</button></div>
     <div class="sb-scroll">
       ${fav.length ? html`<div class="sb-group"><div class="eyebrow">${L('Favoriler', 'Favourites')}</div>${fav.map((id) => link(id))}</div>` : ''}
@@ -50,7 +50,7 @@ async function sidebarHtml() {
     </div>
     <div class="sb-foot">
       <a class="sb-link" href="#/aisettings" data-tip="${L('Yapay Zekâ Ayarları', 'AI Settings')}" data-tip-pos="right" id="sbAi">${icon('key')}<span>${L('Yapay Zekâ', 'AI')} · <em id="sbAiState" class="tiny"></em></span></a>
-      <button class="sb-link" id="sbExpand" style="border:0;background:none;cursor:pointer;width:100%" aria-label="${L('Kenar çubuğunu genişlet', 'Expand sidebar')}">${icon(s.sidebar.collapsed ? 'chevron' : 'command')}<span>${L('Komut paleti', 'Command palette')} <kbd>Ctrl K</kbd></span></button>
+      <button class="sb-link" id="sbExpand" aria-label="${L('Kenar çubuğunu genişlet', 'Expand sidebar')}">${icon(s.sidebar.collapsed ? 'chevron' : 'command')}<span>${L('Komut paleti', 'Command palette')} <kbd>Ctrl K</kbd></span></button>
     </div>`;
 }
 async function renderSidebar() {
@@ -94,7 +94,7 @@ async function renderShell() {
       <div class="top-actions">
         <button class="ai-status" id="aiStatus" data-s="unconfigured"><span class="dot"></span><span class="lbl"></span></button>
         <div class="seg hide-m" role="group" aria-label="${L('Dil', 'Language')}"><button data-lang="tr" class="${s.lang === 'tr' ? 'on' : ''}">TR</button><button data-lang="en" class="${s.lang === 'en' ? 'on' : ''}">EN</button></div>
-        <button class="icon-btn hide-m" id="themeBtn" aria-label="${L('Tema', 'Theme')}" title="${L('Tema değiştir', 'Switch theme')}">${icon(s.theme === 'light' ? 'sun' : s.theme === 'paper' ? 'book' : 'moon')}</button>
+        <button class="icon-btn hide-m" id="themeBtn" aria-label="${L('Görünüm', 'Appearance')}" title="${L('Görünüm: tema, vurgu rengi, yazı boyutu', 'Appearance: theme, accent, text size')}">${icon('palette')}</button>
         <button class="icon-btn" id="aiToggle" aria-label="${L('AI panelini aç', 'Open AI panel')}" title="${L('AI paneli', 'AI panel')} (Ctrl+J)">${icon('spark')}</button>
       </div>
     </header>
@@ -109,7 +109,7 @@ async function renderShell() {
   $('#topSearch').onclick = () => openPalette();
   $('#aiStatus').onclick = () => go('aisettings');
   $('#aiToggle').onclick = () => toggleAiPanel();
-  $('#themeBtn').onclick = () => { const order = ['midnight', 'paper', 'light']; setSetting('theme', order[(order.indexOf(s.theme) + 1) % 3]); };
+  $('#themeBtn').onclick = () => go('appearance');
   $$('.topbar [data-lang]').forEach((b) => (b.onclick = () => setSetting('lang', b.dataset.lang)));
   $('#sidebar').addEventListener('click', (e) => {
     const pin = e.target.closest('[data-pin]');
@@ -186,7 +186,6 @@ async function boot() {
   window.addEventListener('hashchange', () => renderPage());
   onChange(async (st, path) => {
     if (path === 'lang') { await renderShell(); await renderPage({ keepScroll: true }); return; }
-    if (path === 'theme') { const b = $('#themeBtn'); if (b) b.innerHTML = String(icon(st.settings.theme === 'light' ? 'sun' : st.settings.theme === 'paper' ? 'book' : 'moon')); }
     if (path.startsWith('sidebar') || path === 'recents') await renderSidebar();
     if (path.startsWith('ai')) emitStatus();
   });

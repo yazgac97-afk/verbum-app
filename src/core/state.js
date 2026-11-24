@@ -2,16 +2,18 @@ import { kvGet, kvSet } from './db.js';
 
 // Global app state + bilingual text helper + settings with versioned migration.
 // L('Türkçe', 'English') returns the string for the active interface language.
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.3.0';
 
 export const HOME_SECTIONS = ['continue', 'word', 'etymology', 'rhetoric', 'challenge', 'review', 'progress', 'masterclass'];
 
 const DEFAULTS = {
-  schema: 2,
+  schema: 3,
   lang: 'tr',
-  theme: 'midnight',          // midnight | paper | light
-  fontScale: 1,               // 0.9 – 1.25
-  density: 'comfortable',     // comfortable | compact
+  theme: 'graphite',          // see THEMES
+  accent: '',                 // '' = the theme's own accent; otherwise a #rrggbb chosen in Appearance
+  contrast: 'normal',         // normal | high
+  fontScale: 1,               // 0.875 – 1.25
+  density: 'comfortable',     // compact | comfortable | spacious
   motion: 'full',             // full | reduced | off
   dailyMinutes: 15,
   dailyFormat: 'standard',
@@ -45,6 +47,16 @@ const DEFAULTS = {
 };
 
 export const state = { settings: structuredClone(DEFAULTS), route: { name: 'today', params: {} }, context: {} };
+// Appearance themes: [background, surface, text] as specified, plus the theme's default accent.
+export const THEMES = {
+  graphite: { tr: 'Grafit', en: 'Graphite', bg: '#121212', surface: '#1C1C1C', ink: '#ECECEC', accent: '#8AB4F8', dark: true },
+  amoled: { tr: 'AMOLED Siyah', en: 'AMOLED Black', bg: '#000000', surface: '#101010', ink: '#FFFFFF', accent: '#A1A1AA', dark: true },
+  navy: { tr: 'Gece Mavisi', en: 'Midnight Navy', bg: '#0B1019', surface: '#141C29', ink: '#E5EDF7', accent: '#6EA8FE', dark: true },
+  forest: { tr: 'Orman', en: 'Forest', bg: '#101713', surface: '#19231D', ink: '#E5EDE7', accent: '#7CC9A0', dark: true },
+  bronze: { tr: 'Obsidyen Bronz', en: 'Obsidian Bronze', bg: '#121212', surface: '#1E1E1E', ink: '#E8E2D9', accent: '#B89A70', dark: true },
+  ivory: { tr: 'Fildişi Açık', en: 'Ivory Light', bg: '#F7F7F5', surface: '#FFFFFF', ink: '#202124', accent: '#2563EB', dark: false },
+};
+export const ACCENTS = ['#8AB4F8', '#6EA8FE', '#A78BFA', '#7CC9A0', '#5EC2C2', '#E0A458', '#B89A70', '#F28B82', '#ECECEC'];
 const listeners = new Set();
 export const onChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 const emit = (path) => listeners.forEach((fn) => fn(state, path));
@@ -67,13 +79,19 @@ export function migrateSettings(saved) {
     s.onboarded = true; // existing users are not forced through first-run onboarding
     s.schema = 2;
   }
+  if (s.schema < 3) {
+    // v0.3 appearance system: previous themes map to their closest new theme; nothing else changes.
+    s.theme = { midnight: 'graphite', paper: 'ivory', light: 'ivory' }[s.theme] || (THEMES[s.theme] ? s.theme : 'graphite');
+    s.schema = 3;
+  }
   return s;
 }
 
 export async function loadSettings() {
   const saved = migrateSettings(await kvGet('settings', null));
   if (saved) state.settings = deepMerge(structuredClone(DEFAULTS), saved);
-  if (saved && saved.schema === 2) await kvSet('settings', state.settings);
+  if (!THEMES[state.settings.theme]) state.settings.theme = 'graphite';
+  if (saved) await kvSet('settings', state.settings);
   applyAppearance();
 }
 export async function setSetting(path, value, { silent = false } = {}) {
@@ -82,19 +100,30 @@ export async function setSetting(path, value, { silent = false } = {}) {
   keys.slice(0, -1).forEach((k) => { o[k] = o[k] ?? {}; o = o[k]; });
   o[keys.at(-1)] = value;
   await kvSet('settings', state.settings);
-  if (/^(theme|fontScale|density|motion|lang)$/.test(path) || path.startsWith('sidebar.')) applyAppearance();
+  if (/^(theme|accent|contrast|fontScale|density|motion|lang)$/.test(path) || path.startsWith('sidebar.')) applyAppearance();
   if (!silent) emit(path);
 }
 export function applyAppearance() {
   const s = state.settings, root = document.documentElement;
-  root.dataset.theme = s.theme;
+  const t = THEMES[s.theme] || THEMES.graphite;
+  root.dataset.theme = THEMES[s.theme] ? s.theme : 'graphite';
+  root.dataset.contrast = s.contrast === 'high' ? 'high' : 'normal';
   root.dataset.density = s.density;
   root.dataset.motion = s.motion;
-  root.lang = s.lang;
+  root.lang = s.lang;            // correct Turkish casing (i/İ, ı/I) in any CSS text transform
+  root.style.colorScheme = t.dark ? 'dark' : 'light';
   root.style.setProperty('--fs-scale', String(s.fontScale || 1));
+  if (/^#[0-9a-f]{6}$/i.test(s.accent || '')) { root.style.setProperty('--accent', s.accent); root.style.setProperty('--accent-ink', inkOn(s.accent)); }
+  else { root.style.removeProperty('--accent'); root.style.removeProperty('--accent-ink'); }
   document.body && document.body.classList.toggle('sb-collapsed', !!s.sidebar?.collapsed);
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = { midnight: '#111113', paper: '#e7e3db', light: '#f3f5f8' }[s.theme] || '#111113';
+  if (meta) meta.content = t.bg;
+}
+// Readable text colour on top of an accent colour (WCAG relative luminance).
+export function inkOn(hex) {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  const lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  return lum > 0.4 ? '#111111' : '#FFFFFF';
 }
 function deepMerge(a, b) {
   for (const [k, v] of Object.entries(b || {})) {

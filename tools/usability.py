@@ -117,10 +117,10 @@ with sync_playwright() as p:
     check('P0 DB upgraded to v2 with usage store', st['version'] == 2 and 'usage' in st['stores'], st['version'])
     check('P0 cards, review log, notes and books survive the upgrade', st['cards'] == 7 and st['rev'] == 1 and st['notes'] == 1 and st['books'] == 1, {k: st[k] for k in ('cards', 'rev', 'notes', 'books')})
     s = st['settings'] or {}
-    check('P0 settings migrated (sepia→paper, lang/priorities/minutes kept)', s.get('theme') == 'paper' and s.get('lang') == 'en' and s.get('dailyMinutes') == 30 and s.get('priorities') == ['rhetoric', 'etymology'] and s.get('schema') == 2, {k: s.get(k) for k in ('theme', 'lang', 'schema')})
+    check('P0 settings migrated (sepia→ivory, lang/priorities/minutes kept)', s.get('theme') == 'ivory' and s.get('lang') == 'en' and s.get('dailyMinutes') == 30 and s.get('priorities') == ['rhetoric', 'etymology'] and s.get('schema') == 3, {k: s.get(k) for k in ('theme', 'lang', 'schema')})
     check('P0 chosen model carried into provider config', s.get('ai', {}).get('providers', {}).get('anthropic', {}).get('model') == 'claude-opus-5-5')
     check('P0 plaintext v0.1 key removed and stored encrypted', 'ai.apiKey' not in st['kv'] and st['secret'] and 'ct' in st['secret'] and GOOD_A not in json.dumps(st['secret']))
-    check('P0 pre-upgrade snapshot saved', 'backup:0.2.0' in st['kv'])
+    check('P0 pre-upgrade snapshot saved', 'backup:0.3.0' in st['kv'])
     check('P0 existing users are not forced through onboarding', not pg.query_selector('.onboard'))
     go(pg, '#/review', 900)
     check('P0 migrated cards are reviewable', 'kelime' in pg.inner_text('#page'))
@@ -259,7 +259,7 @@ with sync_playwright() as p:
     # ───────────── P2: UI usability journeys ─────────────
     errs.clear()
     from itertools import chain
-    SCREENS = ['today', 'academy', 'atlas', 'rhetoric', 'eloquence', 'gym', 'commlab', 'persuasion', 'masterclass', 'lexicon', 'library', 'quotes', 'collections', 'mentor', 'review', 'progress', 'settings', 'aisettings', 'explore', 'practice']
+    SCREENS = ['today', 'academy', 'atlas', 'rhetoric', 'eloquence', 'gym', 'commlab', 'persuasion', 'masterclass', 'lexicon', 'library', 'quotes', 'collections', 'mentor', 'review', 'progress', 'settings', 'appearance', 'aisettings', 'explore', 'practice']
     # every sidebar item
     go(pg, '#/today', 500)
     ok_nav = []
@@ -333,12 +333,24 @@ with sync_playwright() as p:
     rev1 = pg.evaluate("() => new Promise((res) => { const r = indexedDB.open('verbum'); r.onsuccess = () => { r.result.transaction('revlog').objectStore('revlog').count().onsuccess = (e) => res(e.target.result); }; })")
     check('US review: Space flips, 3 grades, progress saved', flipped and rev1 == rev0 + 1, (flipped, rev0, rev1))
     # themes
+    pg.click('#themeBtn'); pg.wait_for_timeout(600)
+    check('US palette button opens Appearance', pg.evaluate("location.hash") == '#/appearance' and pg.locator('.theme-card').count() == 6)
     themes = []
-    for i in range(3): pg.click('#themeBtn'); pg.wait_for_timeout(250); themes.append(pg.get_attribute('html', 'data-theme'))
-    check('US themes cycle midnight/paper/light without errors', set(themes) == {'midnight', 'paper', 'light'}, themes)
-    for th in ('midnight', 'paper', 'light'):
+    for th in ('graphite', 'amoled', 'navy', 'forest', 'bronze', 'ivory'):
+        pg.click(f'[data-theme-id="{th}"]'); pg.wait_for_timeout(250); themes.append(pg.get_attribute('html', 'data-theme'))
+    check('US six themes apply live', themes == ['graphite', 'amoled', 'navy', 'forest', 'bronze', 'ivory'], themes)
+    pg.click('[data-accent="#A78BFA"]'); pg.wait_for_timeout(250)
+    acc = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")
+    pg.click('label.switch:has(#hc)'); pg.wait_for_timeout(200); pg.click('[data-seg="density"][data-v="compact"]'); pg.wait_for_timeout(200); pg.click('#fsUp'); pg.wait_for_timeout(300)
+    ds = pg.evaluate("({c: document.documentElement.dataset.contrast, d: document.documentElement.dataset.density, f: document.documentElement.style.getPropertyValue('--fs-scale')})")
+    pg.reload(); pg.wait_for_timeout(1400)
+    kept = pg.evaluate("({t: document.documentElement.dataset.theme, c: document.documentElement.dataset.contrast, d: document.documentElement.dataset.density, a: document.documentElement.style.getPropertyValue('--accent')})")
+    check('US accent, contrast, density and text size apply and persist', acc.upper() == '#A78BFA' and ds['c'] == 'high' and ds['d'] == 'compact' and float(ds['f']) > 1 and kept == {'t': 'ivory', 'c': 'high', 'd': 'compact', 'a': '#A78BFA'}, (acc, ds, kept))
+    pg.click('#apReset'); pg.wait_for_timeout(400)
+    check('US appearance reset to graphite defaults', pg.evaluate("({t: document.documentElement.dataset.theme, c: document.documentElement.dataset.contrast, d: document.documentElement.dataset.density, a: document.documentElement.style.getPropertyValue('--accent')})") == {'t': 'graphite', 'c': 'normal', 'd': 'comfortable', 'a': ''})
+    for th in ('graphite', 'ivory', 'navy', 'bronze'):
         pg.evaluate(f"document.documentElement.dataset.theme='{th}'"); go(pg, '#/masterclass/yes/35', 700); pg.screenshot(path=f'{SHOTS}/theme-{th}.png')
-    pg.evaluate("document.documentElement.dataset.theme='midnight'")
+    pg.evaluate("document.documentElement.dataset.theme='graphite'")
     # language
     pg.click('.topbar [data-lang="en"]'); pg.wait_for_timeout(800)
     en = pg.inner_text('#sidebar'); pg.click('.topbar [data-lang="tr"]'); pg.wait_for_timeout(800); tr = pg.inner_text('#sidebar')

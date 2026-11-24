@@ -1,5 +1,5 @@
 import { html, $, download, pickFile } from '../core/util.js';
-import { L, state, setSetting, toast, setContext, APP_VERSION, HOME_SECTIONS } from '../core/state.js';
+import { L, state, setSetting, toast, setContext, APP_VERSION, HOME_SECTIONS, THEMES } from '../core/state.js';
 import { icon, confirmBox } from '../ui/components.js';
 import { exportAll, importAll, wipeAll, db, listBackups } from '../core/db.js';
 import { SCREENS, GROUPS } from '../ui/nav.js';
@@ -7,7 +7,8 @@ import { SHORTCUTS } from '../ui/shortcuts.js';
 import { aiStatus, PROVIDERS } from '../ai/client.js';
 import { SECTION_NAMES } from './today.js';
 
-// SETTINGS — personalisation (spec §17): theme, font size, density, sidebar, favourites, home widgets,
+// SETTINGS — personalisation (spec §17). Visual preferences live on the dedicated Appearance page;
+// here: sidebar, favourites, home widgets,
 // language, animation, shortcuts, default AI mode, default learning mode; plus sources and data.
 const PRIOS = [['tr-eloquence', 'Türkçe belagat', 'Turkish eloquence'], ['en-eloquence', 'İngilizce belagat', 'English eloquence'], ['etymology', 'Etimoloji', 'Etymology'], ['historical', 'Tarihî dil', 'Historical language'], ['rhetoric', 'Retorik', 'Rhetoric'], ['communication', 'Sosyal iletişim', 'Social communication'], ['persuasion', 'İkna', 'Persuasion'], ['literary', 'Edebî kelime', 'Literary vocabulary'], ['professional', 'Profesyonel kelime', 'Professional vocabulary'], ['books', 'Kitap temelli öğrenme', 'Book-based learning']];
 const AI_MODE_NAMES = [['lexicographer', 'Sözlükçü', 'Lexicographer'], ['etymologist', 'Etimolog', 'Etymologist'], ['rhetorician', 'Retorikçi', 'Rhetorician'], ['socratic', 'Sokratik', 'Socratic'], ['editor', 'Editör', 'Editor'], ['persuasion', 'İkna koçu', 'Persuasion coach'], ['scholar', 'Kitap uzmanı', 'Book scholar']];
@@ -25,16 +26,13 @@ export async function render(el, params) {
   const allScreens = GROUPS.flatMap((g) => g.items);
 
   el.innerHTML = String(html`
-    <div class="hero" style="margin-bottom:var(--s-6)"><div class="eyebrow">${L('Kişisel', 'Personal')}</div><h1>${L('Ayarlar', 'Settings')}</h1></div>
+    <div class="hero"><h1>${L('Ayarlar', 'Settings')}</h1><p class="lede">${L('Gezinme, öğrenme, kaynaklar ve verilerin.', 'Navigation, learning, sources and your data.')}</p></div>
     <div class="settings-layout">
       <nav class="settings-nav">${[['appearance', L('Görünüm', 'Appearance')], ['navigation', L('Gezinme', 'Navigation')], ['home', L('Bugün ekranı', 'Today screen')], ['learning', L('Öğrenme', 'Learning')], ['ai', L('Yapay zekâ', 'AI')], ['shortcuts', L('Kısayollar', 'Shortcuts')], ['sources', L('Kaynaklar', 'Sources')], ['data', L('Veri ve yedek', 'Data & backups')], ['about', L('Hakkında', 'About')]].map(([id, t]) => html`<a href="#set-${id}" data-sec="${id}">${t}</a>`)}</nav>
       <div>
-        <section class="settings-section" id="set-appearance" style="border-top:0;padding-top:0"><h2>${L('Görünüm', 'Appearance')}</h2>
+        <section class="settings-section" id="set-appearance"><h2>${L('Görünüm', 'Appearance')}</h2>
           ${row(L('Arayüz dili', 'Interface language'), '', seg('lang', s.lang, [['tr', 'Türkçe'], ['en', 'English']]))}
-          ${row(L('Tema', 'Theme'), L('Gece Yarısı: grafit + antik altın · Kâğıt: sıcak gri, okuma için · Açık: serin beyaz', 'Midnight: graphite + antique gold · Paper: warm grey, for reading · Light: cool white'), seg('theme', s.theme, [['midnight', L('Gece Yarısı', 'Midnight')], ['paper', L('Kâğıt', 'Paper')], ['light', L('Açık', 'Light')]]))}
-          ${row(L('Yazı boyutu', 'Font size'), Math.round(s.fontScale * 100) + '%', html`<input type="range" id="fs" min="0.9" max="1.25" step="0.05" value="${s.fontScale}" aria-label="${L('Yazı boyutu', 'Font size')}" style="width:180px">`)}
-          ${row(L('Yoğunluk', 'Density'), '', seg('density', s.density, [['comfortable', L('Rahat', 'Comfortable')], ['compact', L('Sıkı', 'Compact')]]))}
-          ${row(L('Animasyon', 'Animation'), L('Sistemde “hareketi azalt” açıksa her zaman azaltılır.', 'Always reduced when the system “reduce motion” setting is on.'), seg('motion', s.motion, [['full', L('Tam', 'Full')], ['reduced', L('Azaltılmış', 'Reduced')], ['off', L('Kapalı', 'Off')]]))}
+          ${row(L('Tema, vurgu rengi, yazı boyutu, yoğunluk, kontrast', 'Theme, accent, text size, density, contrast'), L('Şu an: ', 'Current: ') + L(THEMES[s.theme].tr, THEMES[s.theme].en) + ' · ' + Math.round(s.fontScale * 100) + '% · ' + ({ compact: L('Sıkı', 'Compact'), comfortable: L('Rahat', 'Comfortable'), spacious: L('Geniş', 'Spacious') }[s.density]), html`<a class="btn" href="#/appearance">${icon('palette')}<span>${L('Görünümü aç', 'Open Appearance')}</span></a>`)}
         </section>
 
         <section class="settings-section" id="set-navigation"><h2>${L('Gezinme', 'Navigation')}</h2>
@@ -48,7 +46,7 @@ export async function render(el, params) {
         <section class="settings-section" id="set-home"><h2>${L('Bugün ekranı', 'Today screen')}</h2>
           <p class="field-help" style="margin-bottom:10px">${L('Bölümleri sırala, gizle ya da göster. Aynısını Bugün ekranındaki “Düzenle” ile de yapabilirsin.', 'Reorder, hide or show sections. You can do the same with “Customise” on the Today screen.')}</p>
           <div class="stack customise-list" id="homeList">${s.home.order.map((id, i) => html`<div class="list-row" data-sec-id="${id}"><span class="grow">${L(...SECTION_NAMES[id])}</span>
-            <button class="icon-btn" data-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="${L('Yukarı', 'Up')}">↑</button><button class="icon-btn" data-down="${i}" ${i === s.home.order.length - 1 ? 'disabled' : ''} aria-label="${L('Aşağı', 'Down')}">↓</button>
+            <button class="icon-btn" data-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="${L('Yukarı', 'Up')}">${icon('up')}</button><button class="icon-btn" data-down="${i}" ${i === s.home.order.length - 1 ? 'disabled' : ''} aria-label="${L('Aşağı', 'Down')}">${icon('down')}</button>
             <label class="switch" title="${L('Göster', 'Show')}"><input type="checkbox" data-show="${id}" ${s.home.hidden.includes(id) ? '' : 'checked'}><i></i></label></div>`)}</div>
           <div class="row" style="margin-top:10px"><button class="btn sm ghost" id="homeReset">${L('Varsayılana dön', 'Reset to default')}</button></div>
         </section>
@@ -89,7 +87,7 @@ export async function render(el, params) {
 
         <section class="settings-section" id="set-about"><h2>${L('Hakkında', 'About')}</h2>
           <p class="small ink2">VERBUM · ${L('Dil. Düşünce. Etki.', 'Language. Thought. Influence.')} · v${APP_VERSION}</p>
-          <p class="tiny muted">${L('Yazı tipleri: EB Garamond, Inter, Amiri (SIL OFL). Tekrar algoritması: FSRS (ts-fsrs, MIT). PDF: pdf.js (Apache-2.0). EPUB/DOCX: JSZip (MIT).', 'Fonts: EB Garamond, Inter, Amiri (SIL OFL). Scheduling: FSRS (ts-fsrs, MIT). PDF: pdf.js (Apache-2.0). EPUB/DOCX: JSZip (MIT).')}</p>
+          <p class="tiny muted">${L('Yazı tipleri: Inter, Amiri (SIL OFL). Simgeler: Lucide (ISC). Tekrar algoritması: FSRS (ts-fsrs, MIT). PDF: pdf.js (Apache-2.0). EPUB/DOCX: JSZip (MIT).', 'Fonts: Inter, Amiri (SIL OFL). Icons: Lucide (ISC). Scheduling: FSRS (ts-fsrs, MIT). PDF: pdf.js (Apache-2.0). EPUB/DOCX: JSZip (MIT).')}</p>
         </section>
       </div>
     </div>`);
@@ -99,8 +97,6 @@ export async function render(el, params) {
     const k = b.dataset.seg; const v = /^(dailyMinutes|newPerDay)$/.test(k) ? Number(b.dataset.v) : b.dataset.v;
     await setSetting(k, v); if (k !== 'lang') again();
   }));
-  $('#fs', el).oninput = (e) => setSetting('fontScale', Number(e.target.value), { silent: true });
-  $('#fs', el).onchange = () => again();
   $('#sbCol', el).onchange = (e) => setSetting('sidebar.collapsed', e.target.checked);
   $('#sbRec', el).onchange = (e) => setSetting('sidebar.showRecents', e.target.checked);
   $('#clrRec', el).onclick = async () => { await setSetting('recents', []); toast(L('Temizlendi.', 'Cleared.'), 'ok', 1400); };

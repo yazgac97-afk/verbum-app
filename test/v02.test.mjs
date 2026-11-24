@@ -15,8 +15,8 @@ const { fuzzy } = await import('../src/ui/palette.js');
 test('v0.1 settings migrate to schema 2 without losing choices', () => {
   const old = { lang: 'en', theme: 'dark', dailyMinutes: 30, newPerDay: 15, priorities: ['rhetoric'], ai: { model: 'claude-opus-5-5', mode: 'proxy', baseUrl: 'https://proxy.example', maxTokens: 2000 }, dailyFormat: 'deep' };
   const m = migrateSettings(old);
-  assert.equal(m.schema, 2);
-  assert.equal(m.theme, 'midnight');
+  assert.equal(m.schema, 3);
+  assert.equal(m.theme, 'graphite');
   assert.equal(m.lang, 'en');
   assert.equal(m.dailyMinutes, 30);
   assert.deepEqual(m.priorities, ['rhetoric']);
@@ -25,11 +25,15 @@ test('v0.1 settings migrate to schema 2 without losing choices', () => {
   assert.equal(m.ai.maxTokens, 2000);
   assert.equal(m.defaultLearningMode, 'deep');
   assert.equal(m.onboarded, true, 'existing users are not forced through onboarding');
-  assert.equal(migrateSettings({ theme: 'sepia' }).theme, 'paper');
-  assert.equal(migrateSettings({ theme: 'light' }).theme, 'light');
-  // already-migrated settings are left alone
+  assert.equal(migrateSettings({ theme: 'sepia' }).theme, 'ivory');
+  assert.equal(migrateSettings({ theme: 'light' }).theme, 'ivory');
+  // v0.2 settings: only the theme name changes
   const v2 = { schema: 2, theme: 'paper', ai: { provider: 'gemini', providers: { gemini: { model: 'x' } } } };
-  assert.deepEqual(migrateSettings(v2), v2);
+  assert.deepEqual(migrateSettings(v2), { ...v2, schema: 3, theme: 'ivory' });
+  assert.equal(migrateSettings({ schema: 2, theme: 'midnight' }).theme, 'graphite');
+  // v0.3 settings are left alone
+  const v3 = { schema: 3, theme: 'forest', accent: '#7CC9A0' };
+  assert.deepEqual(migrateSettings(v3), v3);
 });
 
 test('secrets are encrypted at rest, round-trip, and never exported', async () => {

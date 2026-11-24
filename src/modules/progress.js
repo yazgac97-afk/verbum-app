@@ -39,7 +39,7 @@ export async function render(el) {
     <div class="card"><div class="heat">${days.map((d) => { const n = dayCount[d] || 0; return raw(`<i class="${n > 20 ? 'l3' : n > 8 ? 'l2' : n ? 'l1' : ''}" title="${d}: ${n}"></i>`); })}</div></div>
     <div class="grid g2" style="margin-top:16px">
       <div class="card"><div class="caps">${L('Haftalık tekrar (son 12 hafta)', 'Weekly reviews (last 12 weeks)')}</div>
-        <svg viewBox="0 0 360 120" style="width:100%;margin-top:10px">${raw(weeks.map((w, i) => `<rect x="${i * 30 + 4}" y="${110 - 100 * w.n / maxW}" width="22" height="${100 * w.n / maxW}" rx="3" fill="var(--line2)"/><rect x="${i * 30 + 4}" y="${110 - 100 * w.ok / maxW}" width="22" height="${100 * w.ok / maxW}" rx="3" fill="var(--accent)"/>`).join(''))}</svg>
+        <svg viewBox="0 0 360 120" style="width:100%;margin-top:10px">${raw(weeks.map((w, i) => `<rect x="${i * 30 + 4}" y="${110 - 100 * w.n / maxW}" width="22" height="${100 * w.n / maxW}" rx="3" fill="var(--line-strong)"/><rect x="${i * 30 + 4}" y="${110 - 100 * w.ok / maxW}" width="22" height="${100 * w.ok / maxW}" rx="3" fill="var(--accent)"/>`).join(''))}</svg>
         <div class="tiny muted">${L('Altın: doğru hatırlanan · gri: toplam', 'Gold: recalled correctly · grey: total')}</div></div>
       <div class="card"><div class="caps">${L('Kart durumları', 'Card states')}</div><div class="stack" style="margin-top:10px">${Object.entries(STATE_LABEL).map(([k, v]) => html`<div><div class="row between small"><span>${L(...v)}</span><span>${states[k] || 0}</span></div>${raw(String(progressBar((states[k] || 0) / Math.max(1, cards.length))))}</div>`)}</div></div>
     </div>

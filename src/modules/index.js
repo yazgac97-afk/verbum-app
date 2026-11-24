@@ -17,4 +17,5 @@ import { renderQuotes, renderCollections } from './notes.js';
 export const quotes = { render: renderQuotes };
 export const collections = { render: renderCollections };
 export * as aisettings from './aisettings.js';
+export * as appearance from './appearance.js';
 export { explore, practice } from './hub.js';

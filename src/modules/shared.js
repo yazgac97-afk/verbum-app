@@ -67,34 +67,40 @@ export function entryView(entry, sum, { compact = false } = {}) {
   const byPos = {};
   sum.defs.forEach((d) => { const k = (d.src === 'tdk' ? 'TDK' : 'Wiktionary') + '|' + (d.pos || ''); (byPos[k] = byPos[k] || []).push(d); });
   const ety = sum.etymology;
+  const groups = Object.entries(byPos);
+  const nDefs = sum.defs.length;
+  const first = sum.defs[0];
+  const relCount = sum.synonyms.length + sum.antonyms.length + sum.related.length;
+  const acc = (id, title, count, body, open = false) => html`<details class="acc" data-acc="${id}" ${open ? 'open' : ''}><summary>${title}${count != null ? html`<span class="count">${count}</span>` : ''}</summary><div class="acc-body">${body}</div></details>`;
+  const defsBody = groups.map(([k, defs]) => { const [src, pos] = k.split('|'); return html`
+      <div class="entry-meta" style="margin:6px 0 2px"><span class="pos">${pos || L('anlamlar', 'senses')}</span><span class="tiny">${src}</span></div>
+      <ol class="def-list">${defs.slice(0, compact ? 3 : 12).map((d) => html`<li>${d.def}</li>`)}</ol>`; });
   return html`<div class="entry">
-    <div class="row between">
-      <div>
-        <div class="headword ${compact ? '' : 'xl'}">${entry.wikt?.title || entry.word}</div>
-        <div class="row">
-          ${sum.ipa.slice(0, 2).map((p) => html`<span class="ipa">${p.ipa}${p.accent ? html` <span class="tiny">(${p.accent})</span>` : ''}</span>`)}
-          ${entry.tdk?.entries?.[0]?.telaffuz ? html`<span class="ipa">${entry.tdk.entries[0].telaffuz}</span>` : ''}
-          <span class="chip">${langName(lang, uiLang())}</span>
-          ${sum.tdkOrigin ? html`<span class="chip" title="TDK">${L('TDK kökeni:', 'TDK origin:')} ${sum.tdkOrigin}</span>` : ''}
-          ${sum.ota.length ? html`<span class="chip" title="Wiktionary">${L('Osmanlıca yazım:', 'Ottoman spelling:')} <span class="arabic">${sum.ota[0]}</span></span>` : ''}
+    <div class="entry-head">
+      <div class="row between" style="align-items:flex-start;flex-wrap:nowrap">
+        <div class="grow"><div class="headword ${compact ? '' : 'xl'}">${entry.wikt?.title || entry.word}</div>
+          <div class="entry-meta">
+            ${sum.ipa.slice(0, 2).map((p) => html`<span class="ipa">${p.ipa}${p.accent ? html` <span class="tiny">(${p.accent})</span>` : ''}</span>`)}
+            ${entry.tdk?.entries?.[0]?.telaffuz ? html`<span class="ipa">${entry.tdk.entries[0].telaffuz}</span>` : ''}
+            <span class="badge">${langName(lang, uiLang())}</span>
+            ${first?.pos ? html`<span class="pos">${first.pos}</span>` : ''}
+            ${sum.tdkOrigin ? html`<span title="TDK">${L('Köken (TDK):', 'Origin (TDK):')} ${sum.tdkOrigin}</span>` : ''}
+            ${sum.ota.length ? html`<span title="Wiktionary">${L('Osmanlıca:', 'Ottoman:')} <span class="arabic">${sum.ota[0]}</span></span>` : ''}
+          </div></div>
+        <div class="row" style="flex-wrap:nowrap;gap:2px">
+          <button class="icon-btn" data-act="speak" title="${L('Sesli oku', 'Speak')}" aria-label="${L('Sesli oku', 'Speak')}">${icon('speaker')}</button>
+          ${sum.audio[0] ? html`<button class="icon-btn" data-act="audio" data-src="${audioUrl(sum.audio[0].file)}" title="${L('Kayıtlı telaffuz (Wikimedia Commons)', 'Recorded pronunciation (Wikimedia Commons)')}" aria-label="${L('Kayıtlı telaffuz', 'Recorded pronunciation')}">${icon('mic')}</button>` : ''}
+          <button class="btn small" data-act="save" style="margin-left:4px">${icon('bookmark')}<span class="hide-m">${L('Kartlara ekle', 'Add to cards')}</span></button>
         </div>
       </div>
-      <div class="row">
-        <button class="icon-btn" data-act="speak" title="${L('Sesli oku', 'Speak')}">${icon('speaker')}</button>
-        ${sum.audio[0] ? html`<button class="icon-btn" data-act="audio" data-src="${audioUrl(sum.audio[0].file)}" title="${L('Kayıtlı telaffuz (Wikimedia Commons)', 'Recorded pronunciation (Wikimedia Commons)')}">${icon('mic')}</button>` : ''}
-        <button class="btn small" data-act="save">${icon('bookmark')}${L('Kartlara ekle', 'Add to cards')}</button>
-      </div>
+      ${first ? html`<p class="primary-def">${first.def}</p>` : ''}
     </div>
-    ${Object.entries(byPos).map(([k, defs]) => { const [src, pos] = k.split('|'); return html`
-      <div class="pos">${pos || L('anlamlar', 'senses')} <span class="tiny muted">· ${src}</span></div>
-      <ol>${defs.slice(0, compact ? 3 : 12).map((d) => html`<li>${d.def}</li>`)}</ol>`; })}
-    ${sum.examples.length ? html`<div class="pos">${L('Örnekler', 'Examples')}</div>
-      <ul class="stack" style="padding-left:18px">${sum.examples.slice(0, compact ? 2 : 6).map((e) => html`<li class="serif"><em>${e.text}</em>${e.author ? html` <span class="tiny muted">— ${e.author}</span>` : ''}${e.translation ? html`<div class="tiny muted">${e.translation}</div>` : ''}</li>`)}</ul>` : ''}
-    ${ety && !compact ? html`<div class="pos">${L('Köken', 'Etymology')} <span class="tiny muted">· Wiktionary</span></div><p class="serif">${ety.text}</p>
-      <a class="btn small" href="#/atlas/${encodeURIComponent(entry.word)}/${lang}">${icon('tree')}${L('Etimoloji Atlası’nda aç', 'Open in Etymology Atlas')}</a>` : ''}
-    ${!compact && (sum.synonyms.length || sum.antonyms.length || sum.related.length) ? html`<div class="grid g3" style="margin-top:14px">
-      ${[['synonyms', L('Eş anlamlılar', 'Synonyms')], ['antonyms', L('Zıt anlamlılar', 'Antonyms')], ['related', L('İlişkili', 'Related')]].map(([k, label]) => sum[k].length ? html`<div><div class="caps">${label}</div><div class="row" style="margin-top:6px">${sum[k].slice(0, 14).map((w) => html`<a class="chip click" href="#/lexicon/${encodeURIComponent(w)}/${lang}">${w}</a>`)}</div></div>` : '')}</div>` : ''}
-    <div class="srcline">${srcBadge('DICT')} ${entry.sources.map((s) => html` <a href="${s.url}" target="_blank" rel="noopener">${s.name}</a> <span class="tiny">(${s.licence})</span>`)} · ${L('alındı', 'fetched')} ${new Date(entry.fetchedAt).toLocaleDateString()}</div>
+    ${compact ? html`${defsBody}${sum.examples[0] ? html`<p class="small muted"><em>${sum.examples[0].text}</em></p>` : ''}` : html`
+      ${acc('defs', L('Tanımlar', 'Definitions'), nDefs, defsBody, true)}
+      ${sum.examples.length ? acc('examples', L('Örnekler', 'Examples'), Math.min(6, sum.examples.length), html`<ul class="ex-list">${sum.examples.slice(0, 6).map((e) => html`<li><em>${e.text}</em>${e.author ? html` <span class="tiny muted">— ${e.author}</span>` : ''}${e.translation ? html`<div class="tiny muted">${e.translation}</div>` : ''}</li>`)}</ul>`) : ''}
+      ${ety ? acc('etymology', L('Köken', 'Etymology'), null, html`<p class="small ink2">${ety.text}</p><div class="row" style="margin-top:8px"><a class="btn small" href="#/atlas/${encodeURIComponent(entry.word)}/${lang}">${icon('tree')}<span>${L('Etimoloji Atlası’nda aç', 'Open in Etymology Atlas')}</span></a><span class="tiny muted">Wiktionary</span></div>`) : ''}
+      ${relCount ? acc('related', L('Eş anlamlılar ve ilişkili', 'Synonyms & related'), relCount, html`<div class="stack" style="gap:12px">${[['synonyms', L('Eş anlamlılar', 'Synonyms')], ['antonyms', L('Zıt anlamlılar', 'Antonyms')], ['related', L('İlişkili', 'Related')]].map(([k, label]) => sum[k].length ? html`<div><div class="eyebrow" style="margin-bottom:6px">${label}</div><div class="chips">${sum[k].slice(0, 14).map((w) => html`<a class="chip" href="#/lexicon/${encodeURIComponent(w)}/${lang}">${w}</a>`)}</div></div>` : '')}</div>`) : ''}`}
+    <div class="srcline" style="margin-top:12px">${srcBadge('DICT')} ${entry.sources.map((s) => html` <a href="${s.url}" target="_blank" rel="noopener">${s.name}</a> <span class="tiny">(${s.licence})</span>`)} · ${L('alındı', 'fetched')} ${new Date(entry.fetchedAt).toLocaleDateString()}</div>
   </div>`;
 }
 

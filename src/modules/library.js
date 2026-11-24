@@ -1,5 +1,5 @@
 import { html, raw, $, md, pickFile, esc } from '../core/util.js';
-import { L, state, toast, setSetting, setContext } from '../core/state.js';
+import { L, state, toast, setSetting, setContext, THEMES } from '../core/state.js';
 import { db } from '../core/db.js';
 import { lookup, summarize } from '../lexicon/lookup.js';
 import { setActions } from '../ui/shortcuts.js';
@@ -152,13 +152,13 @@ async function book(el, id, chIdx) {
       <label class="field"><span>${L('Yazı boyutu', 'Font size')}</span><input type="range" min="0.9" max="1.6" step="0.02" value="${R.size}" data-r="size"></label>
       <label class="field"><span>${L('Satır aralığı', 'Line height')}</span><input type="range" min="1.4" max="2.2" step="0.05" value="${R.lh}" data-r="lh"></label>
       <label class="field"><span>${L('Metin genişliği', 'Text width')}</span><input type="range" min="480" max="920" step="20" value="${R.width}" data-r="width"></label>
-      <div class="field-label">${L('Tema', 'Theme')}</div><div class="seg">${[['midnight', L('Gece', 'Midnight')], ['paper', L('Kâğıt', 'Paper')], ['light', L('Açık', 'Light')]].map(([v, t]) => html`<button data-th="${v}" class="${state.settings.theme === v ? 'on' : ''}">${t}</button>`)}</div>`);
+      <label class="field"><span>${L('Tema', 'Theme')}</span><select class="input" id="rTheme">${Object.entries(THEMES).map(([v, t]) => html`<option value="${v}" ${state.settings.theme === v ? 'selected' : ''}>${L(t.tr, t.en)}</option>`)}</select></label>`);
     $('#side', el).querySelectorAll('[data-r]').forEach((i) => (i.oninput = () => {
       R[i.dataset.r] = Number(i.value);
       const rd = $('#rd', el); rd.style.setProperty('--r-size', R.size + 'rem'); rd.style.setProperty('--r-lh', R.lh); rd.style.setProperty('--r-width', R.width + 'px');
       setSetting('reader', { ...R }, { silent: true });
     }));
-    $('#side', el).querySelectorAll('[data-th]').forEach((x) => (x.onclick = () => { setSetting('theme', x.dataset.th); $('#side', el).querySelectorAll('[data-th]').forEach((y) => y.classList.toggle('on', y === x)); }));
+    $('#rTheme', el).onchange = (e) => setSetting('theme', e.target.value, { silent: true });
   });
   const secText = sec.map((c) => (c.page != null ? `[p.${c.page}] ` : '') + c.text).join('\n').slice(0, 24000);
   const gens = {

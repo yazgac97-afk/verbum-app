@@ -4,7 +4,7 @@ export const GROUPS = [
   { id: 'learn', tr: 'Öğren', en: 'Learn', items: ['academy', 'atlas', 'rhetoric', 'eloquence'] },
   { id: 'practise', tr: 'Uygula', en: 'Practise', items: ['gym', 'commlab', 'persuasion', 'masterclass'] },
   { id: 'knowledge', tr: 'Bilgi', en: 'Knowledge', items: ['lexicon', 'library', 'quotes', 'collections'] },
-  { id: 'personal', tr: 'Kişisel', en: 'Personal', items: ['today', 'mentor', 'review', 'progress', 'settings', 'aisettings'] },
+  { id: 'personal', tr: 'Kişisel', en: 'Personal', items: ['today', 'mentor', 'review', 'progress', 'settings', 'appearance', 'aisettings'] },
 ];
 
 export const SCREENS = {
@@ -25,6 +25,7 @@ export const SCREENS = {
   review: { icon: 'repeat', tr: 'Tekrar', en: 'Review', d: ['Aralıklı tekrar kartları', 'Spaced-repetition cards'] },
   progress: { icon: 'chart', tr: 'Analiz', en: 'Analytics', d: ['İlerleme ve istatistikler', 'Progress and statistics'] },
   settings: { icon: 'gear', tr: 'Ayarlar', en: 'Settings', d: ['Görünüm, öğrenme, veri', 'Appearance, learning, data'] },
+  appearance: { icon: 'palette', tr: 'Görünüm', en: 'Appearance', d: ['Tema, vurgu rengi, yazı boyutu, yoğunluk', 'Theme, accent, text size, density'] },
   aisettings: { icon: 'key', tr: 'Yapay Zekâ Ayarları', en: 'AI Settings', d: ['Sağlayıcı, API anahtarı, model, kullanım', 'Provider, API key, model, usage'] },
   explore: { icon: 'compass', tr: 'Keşfet', en: 'Explore', d: ['Öğrenme alanları', 'Learning areas'], hub: true },
   practice: { icon: 'dumbbell', tr: 'Pratik', en: 'Practice', d: ['Uygulama alanları', 'Practice areas'], hub: true },
@@ -32,7 +33,7 @@ export const SCREENS = {
 
 // Mobile bottom tabs (spec §3): Today / Explore / Practice / Library / AI.
 export const MOBILE_TABS = [
-  { id: 'today', icon: 'sun', tr: 'Bugün', en: 'Today', match: ['today', 'review', 'progress', 'settings', 'aisettings'] },
+  { id: 'today', icon: 'sun', tr: 'Bugün', en: 'Today', match: ['today', 'review', 'progress', 'settings', 'appearance', 'aisettings'] },
   { id: 'explore', icon: 'compass', tr: 'Keşfet', en: 'Explore', match: ['explore', 'academy', 'atlas', 'rhetoric', 'eloquence', 'lexicon'] },
   { id: 'practice', icon: 'dumbbell', tr: 'Pratik', en: 'Practice', match: ['practice', 'gym', 'commlab', 'persuasion', 'masterclass'] },
   { id: 'library', icon: 'library', tr: 'Kütüphane', en: 'Library', match: ['library', 'quotes', 'collections'] },
