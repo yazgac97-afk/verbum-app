@@ -120,7 +120,7 @@ with sync_playwright() as p:
     check('P0 settings migrated (sepia→ivory, lang/priorities/minutes kept)', s.get('theme') == 'ivory' and s.get('lang') == 'en' and s.get('dailyMinutes') == 30 and s.get('priorities') == ['rhetoric', 'etymology'] and s.get('schema') == 3, {k: s.get(k) for k in ('theme', 'lang', 'schema')})
     check('P0 chosen model carried into provider config', s.get('ai', {}).get('providers', {}).get('anthropic', {}).get('model') == 'claude-opus-5-5')
     check('P0 plaintext v0.1 key removed and stored encrypted', 'ai.apiKey' not in st['kv'] and st['secret'] and 'ct' in st['secret'] and GOOD_A not in json.dumps(st['secret']))
-    check('P0 pre-upgrade snapshot saved', 'backup:0.3.0' in st['kv'])
+    check('P0 pre-upgrade snapshot saved', 'backup:0.3.1' in st['kv'])
     check('P0 existing users are not forced through onboarding', not pg.query_selector('.onboard'))
     go(pg, '#/review', 900)
     check('P0 migrated cards are reviewable', 'kelime' in pg.inner_text('#page'))

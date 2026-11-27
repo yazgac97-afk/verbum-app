@@ -12,6 +12,21 @@ import { setContext } from '../core/state.js';
 
 // 11 · AI VERBUM MENTOR — ten modes; Book Scholar mode answers from the user's library with citations.
 // ChatGPT-like layout: one centred column, mode picker, starters, unbubbled answers, sticky composer.
+// Turkish display descriptions (the English text in AI_MODES[3] stays the system prompt).
+const MODE_TR = {
+  lexicographer: 'Kelimelerin sözlük usulü ayrıntılı çözümlemesi: anlamlar, üslup, eşdizimler, yakın anlamlılar, sık yapılan hatalar.',
+  etymologist: 'Kelimelerin tarihsel kökeni ve gelişimi. Asla uydurmaz; güven düzeyi verir, gerektiğinde Etimoloji Atlası’nda kontrolü önerir.',
+  rhetorician: 'Dilin ikna ve üslup açısından çözümlemesi; söz sanatlarını tam adıyla belirtir.',
+  socratic: 'Yalnızca yönlendirici sorularla öğretir; içgörüye ulaşana kadar cevap değil ipucu verir.',
+  partner: 'Gerçekçi, doğal bir sohbet partneri; kısa konuşur ve soru sorar.',
+  speech: 'Sözlü iletişim pratiği: yapı, öz, sunuş ipuçları (yalnızca metin dökümünden).',
+  editor: 'Yazarın sesini koruyarak yazılı anlatımı iyileştirir; her değişikliği açıklar.',
+  scholar: 'Yüklediğin kitaplardan, kaynak göstererek yanıt verir.',
+  persuasion: 'Kanıt düzeyleriyle etik etki stratejileri; manipülasyonu işaretler.',
+  examiner: 'Her seferinde bir soruyla zorlayıcı değerlendirme yapar, puanlar ve zorluğu ayarlar.',
+};
+const modeDesc = (m) => L(MODE_TR[m[0]] || m[3], m[3]);
+
 export const AI_MODES = [
   ['lexicographer', 'Sözlükçü', 'Lexicographer', 'Detailed dictionary-style analysis of words: senses, register, collocations, near-synonyms, common mistakes.'],
   ['etymologist', 'Etimolog', 'Etymologist', 'Historical origin and development of words. Never invent; give confidence levels and say when a source should be checked in the Etymology Atlas.'],
@@ -51,14 +66,14 @@ export async function render(el, params) {
     <div class="chat-shell">
       <div class="chat-top">
         <select class="input" id="modeSel" aria-label="${L('Mentor modu', 'Mentor mode')}">${AI_MODES.map((m) => html`<option value="${m[0]}" ${m[0] === mode[0] ? 'selected' : ''}>${L(m[1], m[2])}</option>`)}</select>
-        <span class="grow small muted hide-m clamp2">${mode[3]}</span>
+        <span class="grow small muted hide-m clamp2">${modeDesc(mode)}</span>
         <button class="btn ghost sm" id="plan" title="${L('Verilerine göre 7 günlük program', 'A 7-day programme from your data')}">${icon('calendar')}<span>${L('Çalışma programı', 'Study programme')}</span></button>
         <button class="icon-btn" id="clear" aria-label="${L('Sohbeti temizle', 'Clear chat')}" title="${L('Sohbeti temizle', 'Clear chat')}">${icon('trash')}</button>
       </div>
       ${!ready ? configureAI() : ''}
       <div class="chat-empty" id="chatEmpty" ${saved.length ? 'hidden' : ''}>
         <h2>${L('Bugün neyi inceleyelim?', 'What shall we explore today?')}</h2>
-        <p class="small muted" style="max-width:52ch">${L(mode[1], mode[2])} · ${mode[3]}</p>
+        <p class="small muted" style="max-width:52ch">${L(mode[1], mode[2])} · ${modeDesc(mode)}</p>
         <div class="chips">${starters.map((t) => html`<button class="chip" data-starter="${L(t[0], t[1])}">${L(t[0], t[1])}</button>`)}</div>
       </div>
       <div class="chat" id="chat"></div>
