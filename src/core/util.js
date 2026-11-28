@@ -84,13 +84,24 @@ export function pickFile(accept) {
 }
 
 // Light markdown → HTML for AI output (escaped first, so model output cannot inject markup).
+// GitHub-style pipe tables → a scrollable <table> (AI answers often compare items this way).
+function mdTables(s) {
+  return s.replace(/(^\|.*\|[ \t]*\n\|[ \t]*:?-{2,}:?[ \t]*(?:\|[ \t]*:?-{2,}:?[ \t]*)*\|?[ \t]*\n(?:\|.*\|?[ \t]*(?:\n|$))*)/gm, (block) => {
+    const rows = block.trim().split('\n').map((r) => r.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim()));
+    const [head, , ...body] = rows;
+    return `<div class="md-table-wrap"><table class="md-table"><thead><tr>${head.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${body.map((r) => `<tr>${head.map((_, i) => `<td>${r[i] ?? ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  });
+}
 export function md(text) {
   let s = esc(text || '');
   s = s.replace(/```([\s\S]*?)```/g, (_, c) => `<pre>${c}</pre>`);
+  s = mdTables(s);
+  s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
   s = s.replace(/^### (.*)$/gm, '<h4>$1</h4>').replace(/^## (.*)$/gm, '<h3>$1</h3>').replace(/^# (.*)$/gm, '<h3>$1</h3>');
   s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
-  s = s.replace(/^(?:- |\* )(.*)$/gm, '<li>$1</li>').replace(/(<li>.*<\/li>\n?)+/g, (m) => `<ul>${m}</ul>`);
-  s = s.replace(/^\d+\. (.*)$/gm, '<li class="ol">$1</li>');
+  s = s.replace(/^(?:- |\* )(.*)$/gm, '<li>$1</li>').replace(/(<li>.*<\/li>\n?)+/g, (m) => `<ul>${m.replace(/\n/g, '')}</ul>`);
+  s = s.replace(/^\d+\. (.*)$/gm, '<li class="ol">$1</li>').replace(/(<li class="ol">.*<\/li>\n?)+/g, (m) => `<ol>${m.replace(/\n/g, '')}</ol>`);
+  s = s.replace(/(<\/(?:ul|ol|div|h3|h4|pre)>)\n/g, '$1');
   s = s.replace(/\n{2,}/g, '</p><p>').replace(/\n/g, '<br>');
   return `<p>${s}</p>`;
 }

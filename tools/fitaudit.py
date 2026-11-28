@@ -32,7 +32,7 @@ JS = r"""() => {
   const tabs = document.querySelector('.mobile-tabs');
   if (tabs && vis(tabs)) { window.scrollTo(0, 1e9); const t = tabs.getBoundingClientRect().top; const last = [...root.querySelectorAll('button, a, input, textarea, p, h1, h2, h3, li')].filter(vis).map(x => x.getBoundingClientRect().bottom); const mb = Math.max(0, ...last); if (mb > t + 2) out.push(['UNDER-TABS', Math.round(mb - t)]); window.scrollTo(0, 0); }
   // tap targets
-  const small = [...root.querySelectorAll('button, a, input, select')].filter(vis).filter(b => { const r = b.getBoundingClientRect(); return r.width > 0 && (r.height < 28 || r.width < 28) && !b.closest('p,li,.srcline,.prose,.ai-out'); }).length;
+  const small = [...root.querySelectorAll('button, a, input, select')].filter(vis).filter(b => { const lab = b.matches('input[type=checkbox],input[type=radio]') && b.closest('label'); const r = (lab || b).getBoundingClientRect(); return r.width > 0 && (r.height < 28 || r.width < 28) && !b.closest('p,li,.srcline,.prose,.ai-out'); }).length;
   if (small > 6) out.push(['SMALL-TAPS', small]);
   return out;
 }"""

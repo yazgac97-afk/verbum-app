@@ -1,3 +1,4 @@
+import { pushLayer, popLayer } from './layers.js';
 import { state, setSetting, L, toast, THEMES } from '../core/state.js';
 import { html, esc, $ } from '../core/util.js';
 import { foldKey } from '../core/turkish.js';
@@ -82,8 +83,10 @@ export async function openPalette(initial = '') {
   document.body.appendChild(back);
   const input = $('#pq', back), list = $('#pres', back);
   let items = [], active = 0;
-  const close = () => { back.remove(); open = null; };
+  let layer = null;
+  const close = (fromHistory) => { if (!back.isConnected) return Promise.resolve(); back.remove(); open = null; return fromHistory !== true ? popLayer(layer) : Promise.resolve(); };
   open = { input, close };
+  layer = pushLayer(() => close(true), 'palette');
   back.addEventListener('click', (e) => { if (e.target === back) close(); });
 
   const draw = () => {
@@ -115,7 +118,7 @@ export async function openPalette(initial = '') {
       : String(html`<div class="empty" style="padding:24px"><p>${L('Sonuç yok.', 'No results.')}</p></div>`);
     list.querySelector('.pitem.active')?.scrollIntoView({ block: 'nearest' });
   };
-  const run = (it) => { if (!it) return; close(); if (it.run) it.run(); else location.hash = it.href; };
+  const run = async (it) => { if (!it) return; await close(); if (it.run) it.run(); else location.hash = it.href; };
   input.addEventListener('input', () => { active = 0; draw(); });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); active = Math.min(items.length - 1, active + 1); draw(); }

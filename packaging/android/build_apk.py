@@ -27,7 +27,7 @@ def _version():
         return 200, '0.2.0'
 VERSION_CODE, VERSION_NAME = _version()
 MIN_SDK, TARGET_SDK = 24, 29
-BG = 0xFF16151A  # charcoal, matches the app's dark theme
+BG = 0xFF121212  # graphite — the default theme background (also the status and navigation bar colour)
 
 def uleb(n):
     out = bytearray()
@@ -44,6 +44,8 @@ MA = f'L{PKG.replace(".", "/")}/MainActivity;'
 CH = f'L{PKG.replace(".", "/")}/Chrome;'
 BR = f'L{PKG.replace(".", "/")}/Bridge;'
 VA = f'L{PKG.replace(".", "/")}/Vault;'
+SP = f'L{PKG.replace(".", "/")}/Speech;'   # v0.4: native text-to-speech (Android WebView has no speechSynthesis)
+TTS, TTSL, LOCALE, FLOAT = 'Landroid/speech/tts/TextToSpeech;', 'Landroid/speech/tts/TextToSpeech$OnInitListener;', 'Ljava/util/Locale;', 'Ljava/lang/Float;'
 ACT, WV, WS, WCC, VC, FCP = 'Landroid/app/Activity;', 'Landroid/webkit/WebView;', 'Landroid/webkit/WebSettings;', 'Landroid/webkit/WebChromeClient;', 'Landroid/webkit/ValueCallback;', 'Landroid/webkit/WebChromeClient$FileChooserParams;'
 INTENT, STR, OBJ, CTX, VIEW, WIN, BUNDLE, URIARR, CS = 'Landroid/content/Intent;', 'Ljava/lang/String;', 'Ljava/lang/Object;', 'Landroid/content/Context;', 'Landroid/view/View;', 'Landroid/view/Window;', 'Landroid/os/Bundle;', '[Landroid/net/Uri;', 'Ljava/lang/CharSequence;'
 JSI = 'Landroid/webkit/JavascriptInterface;'
@@ -56,6 +58,7 @@ def F(cls, name, typ): return (cls, name, typ)
 
 FIELDS = {
     'web': F(MA, 'web', WV), 'cb': F(MA, 'cb', VC), 'ch_a': F(CH, 'a', MA), 'br_a': F(BR, 'a', MA),
+    'sp_tts': F(SP, 'tts', TTS),   # static
 }
 METH = {
     'act_init': M(ACT, '<init>', 'V'), 'act_onCreate': M(ACT, 'onCreate', 'V', BUNDLE), 'reqFeature': M(ACT, 'requestWindowFeature', 'Z', 'I'),
@@ -87,8 +90,14 @@ METH = {
     'gcm_init': M(GCM, '<init>', 'V', 'I', BARR),
     'str_bytes': M(STR, 'getBytes', BARR, STR), 'str_concat': M(STR, 'concat', STR, STR), 'str_index': M(STR, 'indexOf', 'I', STR),
     'str_sub2': M(STR, 'substring', STR, 'I', 'I'), 'str_sub1': M(STR, 'substring', STR, 'I'), 'str_init': M(STR, '<init>', 'V', BARR, STR),
+    # v0.4 text-to-speech
+    'br_speak': M(BR, 'speak', 'I', STR, STR, STR), 'br_stop': M(BR, 'stopSpeak', 'V'),
+    'sp_say': M(SP, 'say', 'I', CTX, STR, STR, STR), 'sp_stop': M(SP, 'stop', 'V'),
+    'tts_init': M(TTS, '<init>', 'V', CTX, TTSL), 'tts_lang': M(TTS, 'setLanguage', 'I', LOCALE), 'tts_rate': M(TTS, 'setSpeechRate', 'I', 'F'),
+    'tts_speak': M(TTS, 'speak', 'I', CS, 'I', BUNDLE, STR), 'tts_stop': M(TTS, 'stop', 'I'),
+    'loc_tag': M(LOCALE, 'forLanguageTag', LOCALE, STR), 'flt_parse': M(FLOAT, 'parseFloat', 'F', STR),
 }
-STATIC = {'va_key', 'va_enc', 'va_dec'}
+STATIC = {'va_key', 'va_enc', 'va_dec', 'sp_say', 'sp_stop'}
 CONST_STRINGS = ['VerbumAndroid', 'file:///android_asset/index.html', 'android.intent.action.GET_CONTENT', 'android.intent.category.OPENABLE', '*/*',
                  'android.intent.action.SEND', 'text/plain', 'android.intent.extra.TEXT', 'android.intent.extra.SUBJECT',
                  'AndroidKeyStore', 'verbum_vault', 'AES', 'GCM', 'NoPadding', 'AES/GCM/NoPadding', 'UTF-8', ':', '']
@@ -128,6 +137,8 @@ class Asm:
     def ret_obj(s, a): s.code += [(a << 8) | 0x11]
     def move_exception(s, a): s.code += [(a << 8) | 0x0d]
     def add_lit8(s, a, b, lit): s.code += [(a << 8) | 0xd8, ((lit & 0xFF) << 8) | b]
+    def sget_obj(s, a, f): s.code += [(a << 8) | 0x62, s.ctx.fidx(FIELDS[f])]
+    def sput_obj(s, a, f): s.code += [(a << 8) | 0x69, s.ctx.fidx(FIELDS[f])]
     def done(s):
         for pos, lbl in s.fix: s.code[pos + 1] = (s.labels[lbl] - pos) & 0xFFFF
         return s.code
@@ -224,6 +235,32 @@ def build_methods(ctx):
         a.inv_static([2], target); a.move_result_obj(0); a.ret_obj(0)   # units 0..4
         a.label('h'); a.move_exception(0); a.const_str(0, ''); a.ret_obj(0)
         code[key] = (3, 2, 1, a.done(), [(0, 4, a.labels['h'])])
+    # Bridge.speak(String text, String lang, String rate) -> int: v0,v1, v2=this, v3..v5; catch-all returns -9
+    a = Asm(ctx)
+    a.iget_obj(1, 2, 'br_a'); a.inv_static([1, 3, 4, 5], 'sp_say'); a.move_result(0); a.ret(0)   # units 0..7
+    a.label('h'); a.move_exception(0); a.const16(0, -9); a.ret(0)
+    code['br_speak'] = (6, 4, 4, a.done(), [(0, 7, a.labels['h'])])
+    # Bridge.stopSpeak(): v0, v1=this; catch-all
+    a = Asm(ctx)
+    a.inv_static([], 'sp_stop'); a.ret_void()   # units 0..3
+    a.label('h'); a.move_exception(0); a.ret_void()
+    code['br_stop'] = (2, 1, 0, a.done(), [(0, 3, a.labels['h'])])
+    # Speech.say(Context, String text, String lang, String rate) -> int  (static): v0..v4 locals, v5..v8 params
+    #   first call creates the engine and returns -2 (initialising); later calls set language + rate and speak.
+    a = Asm(ctx)
+    a.sget_obj(0, 'sp_tts'); a.if_nez(0, 'have')
+    a.new_inst(0, TTS); a.const4(1, 0); a.inv_direct([0, 5, 1], 'tts_init'); a.sput_obj(0, 'sp_tts')
+    a.const4(1, -2); a.ret(1)
+    a.label('have')
+    a.inv_static([7], 'loc_tag'); a.move_result_obj(1); a.inv_virtual([0, 1], 'tts_lang')
+    a.inv_static([8], 'flt_parse'); a.move_result(1); a.inv_virtual([0, 1], 'tts_rate')
+    a.const4(2, 0); a.const4(3, 0); a.inv_virtual([0, 6, 2, 3, 3], 'tts_speak'); a.move_result(1); a.ret(1)
+    code['sp_say'] = (9, 4, 5, a.done())
+    # Speech.stop() (static): v0
+    a = Asm(ctx)
+    a.sget_obj(0, 'sp_tts'); a.if_eqz(0, 'end'); a.inv_virtual([0], 'tts_stop')
+    a.label('end'); a.ret_void()
+    code['sp_stop'] = (1, 0, 1, a.done())
     # Vault.key(): load or create the AES-256-GCM key 'verbum_vault' inside the Android Keystore
     a = Asm(ctx)
     a.const_str(0, 'AndroidKeyStore'); a.inv_static([0], 'ks_get'); a.move_result_obj(1)
@@ -269,11 +306,14 @@ def build_methods(ctx):
     code['va_dec'] = (7, 1, 4, a.done())
     return code
 
-CLASSES = [  # (class, super, instance fields, direct methods, virtual methods, annotated methods)
+CLASSES = [  # (class, super, instance fields, direct methods, virtual methods, annotated methods[, static fields])
     (MA, ACT, ['web', 'cb'], ['ma_init'], ['ma_onCreate', 'ma_back', 'ma_result'], []),
     (CH, WCC, ['ch_a'], ['ch_init'], ['ch_show'], []),
-    (BR, OBJ, ['br_a'], ['br_init'], ['br_share', 'br_venc', 'br_vdec'], ['br_share', 'br_venc', 'br_vdec']),
+    (BR, OBJ, ['br_a'], ['br_init'], ['br_share', 'br_venc', 'br_vdec', 'br_speak', 'br_stop'], ['br_share', 'br_venc', 'br_vdec', 'br_speak', 'br_stop']),
     (VA, OBJ, [], ['va_key', 'va_enc', 'va_dec'], [], []),
+    # Separate class so that, should it fail verification on some device, Bridge/Vault are unaffected
+    # (Bridge catches any Throwable and returns -9; the web app then falls back).
+    (SP, OBJ, [], ['sp_say', 'sp_stop'], [], [], ['sp_tts']),
 ]
 
 def build_dex():
@@ -323,7 +363,7 @@ def build_dex():
     sections.append((0x1003, 1, aset_off))
     # annotations directories
     align(data, 4); ad_start = D(); ad_off = {}; ad_count = 0
-    for cls, sup, flds, dm, vm, ann in CLASSES:
+    for cls, sup, flds, dm, vm, ann, *_ in CLASSES:
         if ann:
             align(data, 4); ad_off[cls] = D(); ad_count += 1
             items = sorted(ctx.midx(METH[m]) for m in ann)
@@ -331,12 +371,15 @@ def build_dex():
     if ad_count: sections.append((0x2006, ad_count, ad_start))
     # class data
     cd_start = D(); cd_off = {}
-    for cls, sup, flds, dm, vm, ann in CLASSES:
+    for cls, sup, flds, dm, vm, ann, *rest in CLASSES:
         cd_off[cls] = D()
+        sfl = sorted(ctx.fidx(FIELDS[f]) for f in (rest[0] if rest else []))
         fl = sorted(ctx.fidx(FIELDS[f]) for f in flds)
         dmi = sorted((ctx.midx(METH[m]), m) for m in dm)
         vmi = sorted((ctx.midx(METH[m]), m) for m in vm)
-        data += uleb(0) + uleb(len(fl)) + uleb(len(dmi)) + uleb(len(vmi))
+        data += uleb(len(sfl)) + uleb(len(fl)) + uleb(len(dmi)) + uleb(len(vmi))
+        prev = 0
+        for f in sfl: data += uleb(f - prev) + uleb(0x9); prev = f   # public static
         prev = 0
         for f in fl: data += uleb(f - prev) + uleb(0x1); prev = f
         for group, flag_fn in ((dmi, lambda m: 0x10001 if METH[m][1] == '<init>' else (0x9 if m in STATIC else 0x1)), (vmi, lambda m: 0x1)):
@@ -355,7 +398,7 @@ def build_dex():
     for r, p in ctx.protos: ids += struct.pack('<III', ctx.sidx(shorty(r, p)), ctx.tidx(r), tl_off.get(p, 0) if p else 0)
     for c, n, t in ctx.fields: ids += struct.pack('<HHI', ctx.tidx(c), ctx.tidx(t), ctx.sidx(n))
     for c, n, r, p in ctx.methods: ids += struct.pack('<HHI', ctx.tidx(c), ctx.pmap[(r, p)], ctx.sidx(n))
-    for cls, sup, flds, dm, vm, ann in CLASSES:
+    for cls, sup, flds, dm, vm, ann, *_ in CLASSES:
         ids += struct.pack('<IIIIIIII', ctx.tidx(cls), 0x1, ctx.tidx(sup), 0, 0xFFFFFFFF, ad_off.get(cls, 0), cd_off[cls], 0)
     assert 0x70 + len(ids) == data_off
     file_size = data_off + len(data)

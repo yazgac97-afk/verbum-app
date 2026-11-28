@@ -20,6 +20,7 @@ def check(name, cond, detail=''):
 
 CORS = {'access-control-allow-origin': '*', 'access-control-allow-headers': '*'}
 calls = []
+hung = []
 GOOD_A, BAD_A, CREDIT_A, RATE_A, ERR_A, NET_A = ('sk-ant-good-0123456789abcdef', 'sk-ant-bad-0123456789abcdef', 'sk-ant-credit-0123456789abcd', 'sk-ant-rate-0123456789abcdef', 'sk-ant-err500-0123456789abcd', 'sk-ant-net-0123456789abcdefg')
 GOOD_O = 'sk-openai-good-0123456789abcdef'
 
@@ -43,6 +44,15 @@ def anthropic(route):
         return route.fulfill(status=404, headers=CORS, content_type='application/json', body=json.dumps({'type': 'error', 'error': {'type': 'not_found_error', 'message': 'model: claude-gone'}}))
     prompt = json.dumps(data.get('messages', []))
     text = 'OK' if 'Reply with exactly' in prompt else ('<<<REFINED>>>\nWe should consider the proposal.\n<<<WHY>>>\n1. Removed hedges.' if '<<<REFINED>>>' in prompt else '**Merhaba** — bu bir mentor yanıtıdır.')
+    if '<<<MEANING>>>' in prompt and text.startswith('<<<REFINED>>>'): text += '\n<<<MEANING>>>\nSHIFTED the original was more tentative.'
+    if '<<<1>>>' in prompt: text = '<<<1>>>\nOption one text.\n<<<2>>>\nOption two text.\n<<<3>>>\nOption three text.'
+    if 'Identify rhetorical devices' in prompt: text = json.dumps([{'quote': 'We shall fight on the beaches', 'device': 'Anaphora', 'confidence': 'high', 'why': 'Repeated opening.'}, {'quote': 'a sentence that is not there', 'device': 'Metaphor', 'confidence': 'low', 'why': 'Invented.'}])
+    if 'TABLE PLEASE' in prompt: text = 'Karşılaştırma:\n\n| Kelime | Anlam |\n|---|---|\n| müstesna | istisnai |\n| nadir | seyrek |'
+    if 'HANG FOREVER' in prompt: hung.append(route); return
+    if 'BROKENJSON' in prompt and 'Identify rhetorical devices' in prompt: text = 'sorry, no json here'
+    if 'Analyse the text for influence techniques' in prompt: text = json.dumps({'items': [{'quote': 'Only 2 left', 'technique': 'false scarcity', 'use': 'manipulative', 'why': 'Unverifiable.', 'response': 'Ask for proof.'}, {'quote': 'invented phrase', 'technique': 'guilt', 'use': 'manipulative', 'why': '', 'response': ''}], 'risk': 'high', 'summary': 'Pressure-heavy message.', 'reply': 'Thanks, I will decide next week.'})
+    if 'whispering one hint' in data.get('system', '') if isinstance(data.get('system'), str) else False: text = 'Ask an open question about their work.'
+    if 'Find imprecise, vague' in prompt: text = json.dumps([{'original': 'very good', 'alternatives': ['excellent', 'strong'], 'why': 'More exact.'}, {'original': 'thing', 'alternatives': ['issue'], 'why': 'Vague noun.'}, {'original': 'missing phrase', 'alternatives': ['x'], 'why': ''}])
     if data.get('stream'):
         ev = 'event: message_start\ndata: ' + json.dumps({'type': 'message_start', 'message': {'usage': {'input_tokens': 120, 'output_tokens': 1}}}) + '\n\n'
         for i in range(0, len(text), 12): ev += 'event: content_block_delta\ndata: ' + json.dumps({'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': text[i:i + 12]}}) + '\n\n'
@@ -120,7 +130,7 @@ with sync_playwright() as p:
     check('P0 settings migrated (sepia→ivory, lang/priorities/minutes kept)', s.get('theme') == 'ivory' and s.get('lang') == 'en' and s.get('dailyMinutes') == 30 and s.get('priorities') == ['rhetoric', 'etymology'] and s.get('schema') == 3, {k: s.get(k) for k in ('theme', 'lang', 'schema')})
     check('P0 chosen model carried into provider config', s.get('ai', {}).get('providers', {}).get('anthropic', {}).get('model') == 'claude-opus-5-5')
     check('P0 plaintext v0.1 key removed and stored encrypted', 'ai.apiKey' not in st['kv'] and st['secret'] and 'ct' in st['secret'] and GOOD_A not in json.dumps(st['secret']))
-    check('P0 pre-upgrade snapshot saved', 'backup:0.3.1' in st['kv'])
+    check('P0 pre-upgrade snapshot saved', 'backup:0.4.0' in st['kv'])
     check('P0 existing users are not forced through onboarding', not pg.query_selector('.onboard'))
     go(pg, '#/review', 900)
     check('P0 migrated cards are reviewable', 'kelime' in pg.inner_text('#page'))
@@ -189,9 +199,12 @@ with sync_playwright() as p:
     # 6 secure storage + export
     raw = pg.evaluate("() => new Promise((res) => { const r = indexedDB.open('verbum'); r.onsuccess = () => { r.result.transaction('kv').objectStore('kv').get('secret:anthropic').onsuccess = (e) => res(JSON.stringify(e.target.result)); }; })")
     check('AT6 key stored as AES-GCM ciphertext only', '"ct"' in raw and GOOD_A not in raw)
-    check('AT6 nothing in localStorage', pg.evaluate("Object.keys(localStorage).length") == 0)
+    ls_dump = pg.evaluate("JSON.stringify(Object.entries(localStorage))")
+    check('AT6 no key material in localStorage (only drafts / last screen)', GOOD_A not in ls_dump and 'sk-' not in ls_dump and all(k.startswith(('vdraft:', 'vlast')) for k in pg.evaluate("Object.keys(localStorage)")), ls_dump[:200])
     go(pg, '#/settings', 600)
-    with pg.expect_download() as dl: pg.click('#exp')
+    pg.click('#exp'); pg.wait_for_selector('#doExp')
+    check('AT6 export dialog lists contents and exclusions', 'API' in pg.inner_text('.modal'))
+    with pg.expect_download() as dl: pg.click('#doExp')
     data = open(dl.value.path()).read()
     check('AT6 export contains no key, no secret records', GOOD_A not in data and 'secret:' not in data and 'vaultKey' not in data)
     check('AT6 bundle has no hard-coded key', not re.search(r'sk-ant-[A-Za-z0-9]{8,}', open(V02).read()))
@@ -334,11 +347,11 @@ with sync_playwright() as p:
     check('US review: Space flips, 3 grades, progress saved', flipped and rev1 == rev0 + 1, (flipped, rev0, rev1))
     # themes
     pg.click('#themeBtn'); pg.wait_for_timeout(600)
-    check('US palette button opens Appearance', pg.evaluate("location.hash") == '#/appearance' and pg.locator('.theme-card').count() == 6)
+    check('US palette button opens Appearance', pg.evaluate("location.hash") == '#/appearance' and pg.locator('.theme-card').count() == 7)
     themes = []
-    for th in ('graphite', 'amoled', 'navy', 'forest', 'bronze', 'ivory'):
+    for th in ('graphite', 'amoled', 'navy', 'forest', 'bronze', 'obsidian', 'ivory'):
         pg.click(f'[data-theme-id="{th}"]'); pg.wait_for_timeout(250); themes.append(pg.get_attribute('html', 'data-theme'))
-    check('US six themes apply live', themes == ['graphite', 'amoled', 'navy', 'forest', 'bronze', 'ivory'], themes)
+    check('US seven themes apply live', themes == ['graphite', 'amoled', 'navy', 'forest', 'bronze', 'obsidian', 'ivory'], themes)
     pg.click('[data-accent="#A78BFA"]'); pg.wait_for_timeout(250)
     acc = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")
     pg.click('label.switch:has(#hc)'); pg.wait_for_timeout(200); pg.click('[data-seg="density"][data-v="compact"]'); pg.wait_for_timeout(200); pg.click('#fsUp'); pg.wait_for_timeout(300)
@@ -404,7 +417,7 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); pg.wait_for_timeout(150); pg.keyboard.press('Escape'); pg.wait_for_timeout(600)
     check('US Esc (leave field, then Esc) leaves the immersive scenario', not pg.evaluate("document.body.classList.contains('focus-mode')"))
     go(pg, '#/masterclass/library', 700); pg.fill('#tq', 'smile'); pg.wait_for_timeout(300)
-    check('US unified technique library search', len(pg.query_selector_all('#tl a.card')) >= 1)
+    check('US unified technique library search', len(pg.query_selector_all('#tl .tech-card')) >= 1)
     check('P2 no runtime errors', not ui_errors(errs), ui_errors(errs))
 
     # responsive sweep

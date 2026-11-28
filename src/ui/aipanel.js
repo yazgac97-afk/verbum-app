@@ -1,3 +1,4 @@
+import { pushLayer, popLayer } from './layers.js';
 import { state, setSetting, L, toast } from '../core/state.js';
 import { html, $, md, esc, uid } from '../core/util.js';
 import { db } from '../core/db.js';
@@ -35,15 +36,22 @@ export async function initAiPanel(el) {
 }
 
 export function toggleAiPanel(prompt) { if (aiPanelState().open && !prompt) closePanel(); else openPanel(prompt); }
+let panelLayer = null;
+const isSheet = () => matchMedia('(max-width: 599px)').matches || root?.classList.contains('focus');
 export function openPanel(prompt) {
   if (!root) return;
+  const wasHidden = root.hidden;
   root.hidden = false;
+  if (wasHidden && isSheet() && !panelLayer) panelLayer = pushLayer(() => { panelLayer = null; closePanel(true); }, 'ai');
   setSetting('aiPanel.open', true, { silent: true });
   applyMode(); drawCtx();
   if (!prompt) drawBody();
   if (prompt) send(prompt); else setTimeout(() => $('#apIn', root)?.focus(), 50);
 }
-export function closePanel() { if (!root) return; root.hidden = true; root.classList.remove('focus'); setSetting('aiPanel.open', false, { silent: true }); }
+export function closePanel(fromHistory) {
+  if (!root) return; root.hidden = true; root.classList.remove('focus'); setSetting('aiPanel.open', false, { silent: true });
+  if (panelLayer && fromHistory !== true) { const l = panelLayer; panelLayer = null; popLayer(l); }
+}
 globalThis.verbumAsk = (prompt) => openPanel(prompt);
 
 function applyMode() {
@@ -102,7 +110,10 @@ function draw() {
   drawBody(); drawCtx(); applyMode();
 }
 
-function ctxItems() {
+// Context pieces the user removed for this screen; cleared when the screen's context changes.
+const excluded = new Set();
+if (typeof document !== 'undefined') document.addEventListener('verbum:context', () => excluded.clear());
+function ctxItems(all = false) {
   const c = state.context || {};
   const items = [];
   if (c.word) items.push(['word', `${L('Kelime', 'Word')}: ${c.word}`]);
@@ -110,11 +121,13 @@ function ctxItems() {
   if (c.book) items.push(['book', `${L('Kitap', 'Book')}: ${c.book}`]);
   if (c.passage) items.push(['passage', `${L('Seçili pasaj', 'Selected passage')}: “${c.passage.slice(0, 40)}${c.passage.length > 40 ? '…' : ''}”`]);
   if (c.exercise) items.push(['exercise', `${L('Alıştırma', 'Exercise')}: ${c.exercise.slice(0, 50)}`]);
+  if (c.text && !c.passage) items.push(['text', `${L('Ekrandaki metin', 'On-screen text')}: “${String(c.text).slice(0, 36)}${String(c.text).length > 36 ? '…' : ''}”`]);
   if (!items.length && c.label) items.push(['screen', c.label]);
-  return items;
+  return all ? items : items.filter(([k]) => !excluded.has(k));
 }
 function ctxText() {
-  const c = state.context || {};
+  const c = { ...(state.context || {}) };
+  for (const k of excluded) { if (k === 'lesson') delete c.lessonText; if (k === 'exercise') delete c.answer; delete c[k]; }
   const parts = [];
   if (c.word) parts.push(`Current word: ${c.word}${c.lang ? ' (' + c.lang + ')' : ''}${c.def ? ' — dictionary definition: ' + c.def : ''}`);
   if (c.lesson) parts.push(`Current lesson: ${c.lesson}${c.lessonText ? '\nLesson content: ' + c.lessonText.slice(0, 1500) : ''}`);
@@ -136,13 +149,19 @@ function quickActions() {
   if (c.passage) q.push([L('Pasajı açıkla', 'Explain passage'), L('Seçili pasajı sade bir dille açıkla.', 'Explain the selected passage in plain language.')],
     [L('Çevir', 'Translate'), L('Seçili pasajı doğal bir şekilde çevir (TR↔EN) ve zor ifadeleri not et.', 'Translate the selected passage naturally (TR↔EN) and note difficult phrases.')]);
   if (c.exercise) q.push([L('İpucu', 'Hint'), L('Cevabı söylemeden bu alıştırma için bir ipucu ver.', 'Give me a hint for this exercise without revealing the answer.')], [L('Neden?', 'Why?'), L('Bu alıştırmanın doğru cevabının neden doğru olduğunu açıkla.', 'Explain why the correct answer to this exercise is right.')]);
+  const r = state.route?.name;
+  if (c.text && !c.passage && !c.exercise) q.push([L('Metnimi değerlendir', 'Review my text'), L('Ekrandaki metnimi netlik, yapı ve üslup açısından değerlendir; en etkili 3 iyileştirmeyi öner.', 'Review my on-screen text for clarity, structure and style; suggest the 3 highest-impact improvements.')]);
+  if (r === 'progress' || r === 'review') q.push([L('İlerlememi yorumla', 'Interpret my progress'), L('Tekrar ve kart verilerime bakarak zayıf noktalarımı ve bu haftaki odak önerini yaz.', 'Looking at my review and card data, describe my weak spots and a focus for this week.')]);
+  if (r === 'commlab' || r === 'persuasion') q.push([L('Senaryo öner', 'Suggest a scenario'), L('Bana bu hafta deneyebileceğim gerçekçi bir iletişim senaryosu öner.', 'Suggest a realistic communication scenario I could try this week.')]);
   if (!q.length) q.push([L('Bugün ne çalışayım?', 'What should I study today?'), L('Verbum’da bugün 15 dakikada ne çalışmalıyım? Somut modüller öner.', 'What should I study in Verbum today in 15 minutes? Suggest concrete modules.')]);
   return q;
 }
 function drawCtx() {
   if (!root || !$('#apCtx', root)) return; // panel not drawn yet (e.g. while the shell re-renders)
   const items = ctxItems();
-  $('#apCtx', root).innerHTML = String(html`${items.length ? html`<span class="tiny muted" style="align-self:center">${L('Bağlam', 'Context')}</span>${items.map(([k, t]) => html`<span class="chip ${useCtx ? 'on' : ''}" title="${t}">${t}</span>`)}<button class="chip" id="apCtxT" aria-pressed="${useCtx}">${useCtx ? L('bağlamı kullan ✓', 'use context ✓') : L('bağlamı yok say', 'ignore context')}</button>` : html`<span class="tiny muted">${L('Ekranda bağlam yok — genel soru sorabilirsin.', 'No on-screen context — ask anything.')}</span>`}`);
+  const all = ctxItems(true);
+  $('#apCtx', root).innerHTML = String(html`${all.length ? html`<span class="tiny muted" style="align-self:center">${L('Bağlam', 'Context')}</span>${all.map(([k, t]) => { const off = excluded.has(k) || !useCtx; return html`<span class="chip ctx-chip ${off ? 'off' : 'on'}" title="${t}"><span class="ctx-t">${t}</span>${useCtx ? html`<button class="ctx-x" data-cx="${k}" aria-label="${excluded.has(k) ? L('Bağlama geri ekle', 'Add back to context') : L('Bağlamdan çıkar', 'Remove from context')}: ${t}" title="${excluded.has(k) ? L('Geri ekle', 'Add back') : L('Çıkar', 'Remove')}">${excluded.has(k) ? '↺' : '×'}</button>` : ''}</span>`; })}<button class="chip" id="apCtxT" aria-pressed="${useCtx}">${useCtx ? L('bağlamı kullan ✓', 'use context ✓') : L('bağlamı yok say', 'ignore context')}</button>` : html`<span class="tiny muted">${L('Ekranda bağlam yok — genel soru sorabilirsin.', 'No context on screen — ask anything.')}</span>`}`);
+  $$h('[data-cx]').forEach((b) => (b.onclick = () => { const k = b.dataset.cx; excluded.has(k) ? excluded.delete(k) : excluded.add(k); drawCtx(); }));
   $('#apCtxT', root) && ($('#apCtxT', root).onclick = () => { useCtx = !useCtx; drawCtx(); });
   $('#apQuick', root).innerHTML = String(html`${quickActions().map(([t, p], i) => html`<button class="chip" data-q="${i}">${t}</button>`)}`);
   const qa = quickActions();

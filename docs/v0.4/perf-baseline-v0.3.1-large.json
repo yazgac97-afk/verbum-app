@@ -1,0 +1,317 @@
+{
+ "app": "/home/claude/docbuild/old/v0.3.1.html",
+ "bytes": 2983998,
+ "large": true,
+ "viewports": {
+  "desktop": {
+   "bootMs": 417,
+   "routes": [
+    {
+     "route": "today",
+     "ms": 176,
+     "nodes": 249,
+     "heapMB": 39
+    },
+    {
+     "route": "lexicon",
+     "ms": 34,
+     "nodes": 50,
+     "heapMB": 41
+    },
+    {
+     "route": "lexicon/melancholy/en",
+     "ms": 53,
+     "nodes": 210,
+     "heapMB": 38
+    },
+    {
+     "route": "academy",
+     "ms": 23,
+     "nodes": 143,
+     "heapMB": 39
+    },
+    {
+     "route": "academy/course/en-precision",
+     "ms": 25,
+     "nodes": 42,
+     "heapMB": 41
+    },
+    {
+     "route": "atlas/melancholy/en",
+     "ms": 27,
+     "nodes": 184,
+     "heapMB": 41
+    },
+    {
+     "route": "rhetoric",
+     "ms": 4,
+     "nodes": 129,
+     "heapMB": 41
+    },
+    {
+     "route": "eloquence",
+     "ms": 13,
+     "nodes": 171,
+     "heapMB": 41
+    },
+    {
+     "route": "gym",
+     "ms": 28,
+     "nodes": 85,
+     "heapMB": 43
+    },
+    {
+     "route": "commlab",
+     "ms": 4,
+     "nodes": 69,
+     "heapMB": 43
+    },
+    {
+     "route": "persuasion",
+     "ms": 2,
+     "nodes": 66,
+     "heapMB": 43
+    },
+    {
+     "route": "masterclass",
+     "ms": 30,
+     "nodes": 199,
+     "heapMB": 44
+    },
+    {
+     "route": "masterclass/lowndes",
+     "ms": 25,
+     "nodes": 609,
+     "heapMB": 24
+    },
+    {
+     "route": "masterclass/library",
+     "ms": 27,
+     "nodes": 733,
+     "heapMB": 26
+    },
+    {
+     "route": "masterclass/lowndes/1",
+     "ms": 37,
+     "nodes": 178,
+     "heapMB": 27
+    },
+    {
+     "route": "library",
+     "ms": 7,
+     "nodes": 15,
+     "heapMB": 27
+    },
+    {
+     "route": "quotes",
+     "ms": 3,
+     "nodes": 70,
+     "heapMB": 27
+    },
+    {
+     "route": "collections",
+     "ms": 6,
+     "nodes": 66,
+     "heapMB": 27
+    },
+    {
+     "route": "mentor",
+     "ms": 12,
+     "nodes": 55,
+     "heapMB": 27
+    },
+    {
+     "route": "review",
+     "ms": 51,
+     "nodes": 48,
+     "heapMB": 31
+    },
+    {
+     "route": "review/browse",
+     "ms": 68,
+     "nodes": 26024,
+     "heapMB": 25
+    },
+    {
+     "route": "progress",
+     "ms": 187,
+     "nodes": 360,
+     "heapMB": 47
+    },
+    {
+     "route": "settings",
+     "ms": 16,
+     "nodes": 377,
+     "heapMB": 47
+    },
+    {
+     "route": "appearance",
+     "ms": 6,
+     "nodes": 196,
+     "heapMB": 47
+    },
+    {
+     "route": "aisettings",
+     "ms": 16,
+     "nodes": 215,
+     "heapMB": 47
+    }
+   ]
+  },
+  "cover": {
+   "bootMs": 526,
+   "routes": [
+    {
+     "route": "today",
+     "ms": 193,
+     "nodes": 249,
+     "heapMB": 37
+    },
+    {
+     "route": "lexicon",
+     "ms": 47,
+     "nodes": 50,
+     "heapMB": 33
+    },
+    {
+     "route": "lexicon/melancholy/en",
+     "ms": 48,
+     "nodes": 210,
+     "heapMB": 35
+    },
+    {
+     "route": "academy",
+     "ms": 24,
+     "nodes": 143,
+     "heapMB": 36
+    },
+    {
+     "route": "academy/course/en-precision",
+     "ms": 27,
+     "nodes": 42,
+     "heapMB": 38
+    },
+    {
+     "route": "atlas/melancholy/en",
+     "ms": 42,
+     "nodes": 184,
+     "heapMB": 38
+    },
+    {
+     "route": "rhetoric",
+     "ms": 4,
+     "nodes": 129,
+     "heapMB": 38
+    },
+    {
+     "route": "eloquence",
+     "ms": 13,
+     "nodes": 171,
+     "heapMB": 38
+    },
+    {
+     "route": "gym",
+     "ms": 33,
+     "nodes": 85,
+     "heapMB": 40
+    },
+    {
+     "route": "commlab",
+     "ms": 3,
+     "nodes": 69,
+     "heapMB": 40
+    },
+    {
+     "route": "persuasion",
+     "ms": 3,
+     "nodes": 66,
+     "heapMB": 40
+    },
+    {
+     "route": "masterclass",
+     "ms": 36,
+     "nodes": 199,
+     "heapMB": 41
+    },
+    {
+     "route": "masterclass/lowndes",
+     "ms": 45,
+     "nodes": 609,
+     "heapMB": 24
+    },
+    {
+     "route": "masterclass/library",
+     "ms": 38,
+     "nodes": 733,
+     "heapMB": 25
+    },
+    {
+     "route": "masterclass/lowndes/1",
+     "ms": 46,
+     "nodes": 178,
+     "heapMB": 27
+    },
+    {
+     "route": "library",
+     "ms": 5,
+     "nodes": 15,
+     "heapMB": 27
+    },
+    {
+     "route": "quotes",
+     "ms": 12,
+     "nodes": 70,
+     "heapMB": 27
+    },
+    {
+     "route": "collections",
+     "ms": 8,
+     "nodes": 66,
+     "heapMB": 27
+    },
+    {
+     "route": "mentor",
+     "ms": 13,
+     "nodes": 55,
+     "heapMB": 27
+    },
+    {
+     "route": "review",
+     "ms": 75,
+     "nodes": 48,
+     "heapMB": 30
+    },
+    {
+     "route": "review/browse",
+     "ms": 81,
+     "nodes": 26024,
+     "heapMB": 38
+    },
+    {
+     "route": "progress",
+     "ms": 273,
+     "nodes": 360,
+     "heapMB": 25
+    },
+    {
+     "route": "settings",
+     "ms": 36,
+     "nodes": 377,
+     "heapMB": 25
+    },
+    {
+     "route": "appearance",
+     "ms": 4,
+     "nodes": 196,
+     "heapMB": 25
+    },
+    {
+     "route": "aisettings",
+     "ms": 16,
+     "nodes": 215,
+     "heapMB": 25
+    }
+   ]
+  }
+ }
+}

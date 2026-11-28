@@ -1,3 +1,4 @@
+import { L } from '../core/state.js';
 import { db } from '../core/db.js';
 import { tokenize, foldKey } from '../core/turkish.js';
 import { importFile } from './import.js';
@@ -5,16 +6,35 @@ import { ai } from '../ai/client.js';
 
 // Private library: storage, BM25 retrieval, source-grounded AI answers with verified citations.
 
-export async function addBook(file, onProgress, extra = {}) {
+export class ImportError extends Error { constructor(code, message) { super(message); this.code = code; } }
+const normTitle = (t) => String(t || '').toLocaleLowerCase('tr-TR').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+// Cheap pre-check before parsing: same file name and size as a book already on the shelf.
+export async function sameFile(file) { return (await listBooks()).find((b) => b.fileName === file.name && b.fileSize === file.size) || null; }
+export async function sameTitle(meta) { const t = normTitle(meta.title), a = normTitle(meta.author); return t ? (await listBooks()).find((b) => normTitle(b.title) === t && (!a || !b.author || normTitle(b.author) === a)) || null : null; }
+export async function parseBook(file, onProgress) {
   const { meta, chunks } = await importFile(file, onProgress);
-  Object.assign(meta, extra);
   if (!meta.title) meta.title = file.name.replace(/\.[^.]+$/, '');
+  Object.assign(meta, { fileName: file.name, fileSize: file.size, addedAt: new Date().toISOString(), chunkCount: chunks.length });
+  return { meta, chunks };
+}
+// Book + all its chunks are written in ONE transaction: a failure (e.g. storage quota) leaves no
+// half-imported book behind.
+export async function saveParsed({ meta, chunks }, extra = {}) {
+  Object.assign(meta, extra);
   meta.tag = meta.tag || detectTag(meta, chunks);
-  await db.putMany('chunks', chunks);
-  await db.put('books', meta);
+  try { await db.putAtomic([...chunks.map((c) => ['chunks', c]), ['books', meta]]); }
+  catch (e) {
+    if (e && (e.name === 'QuotaExceededError' || /quota/i.test(e.message || ''))) {
+      let info = '';
+      try { const est = await navigator.storage?.estimate?.(); if (est) info = ` (${(est.usage / 1048576).toFixed(0)} / ${(est.quota / 1048576).toFixed(0)} MB)`; } catch {}
+      throw new ImportError('QUOTA', L('Cihazda yeterli depolama alanı yok', 'Not enough storage on this device') + info + L('. Kullanmadığın bir kitabı silip tekrar dene.', '. Remove a book you no longer need and try again.'));
+    }
+    throw e;
+  }
   invalidate();
   return meta;
 }
+export async function addBook(file, onProgress, extra = {}) { return saveParsed(await parseBook(file, onProgress), extra); }
 export async function removeBook(id) {
   await db.delWhere('chunks', 'book', id);
   await db.del('books', id);
@@ -81,8 +101,10 @@ export function citeLabel(hit) {
 
 // Grounded answer: the model sees numbered excerpts and must cite [n]. Afterwards every
 // quotation in the answer is checked against the excerpts; unverifiable quotes are flagged.
-export async function askBooks(question, { bookIds = null, onText, history = [] } = {}) {
-  const hits = await search(question, { bookIds, k: 8 });
+// `hits` lets the caller pass the exact passages it previewed to the user, so what was shown is
+// exactly what is sent.
+export async function askBooks(question, { bookIds = null, onText, history = [], hits: given = null, signal, maxTokens = 1400 } = {}) {
+  const hits = given || await search(question, { bookIds, k: 8 });
   if (!hits.length) return { answer: '', hits, verification: { quotes: [], unverified: [] }, empty: true };
   const excerpts = hits.map((h, i) => `[${i + 1}] (${citeLabel(h)})\n${h.chunk.text}`).join('\n\n');
   const system = `You are VERBUM's Book Scholar. Answer ONLY from the numbered excerpts of the user's own books below.
@@ -92,7 +114,7 @@ export async function askBooks(question, { bookIds = null, onText, history = [] 
 
 EXCERPTS
 ${excerpts}`;
-  const answer = await ai({ system, messages: [...history, { role: 'user', content: question }], onText, maxTokens: 1400 });
+  const answer = await ai({ system, messages: [...history, { role: 'user', content: question }], onText, maxTokens, signal });
   return { answer, hits, verification: verifyQuotes(answer, hits) };
 }
 

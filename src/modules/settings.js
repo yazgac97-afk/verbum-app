@@ -1,11 +1,13 @@
 import { html, $, download, pickFile } from '../core/util.js';
 import { L, state, setSetting, toast, setContext, APP_VERSION, HOME_SECTIONS, THEMES } from '../core/state.js';
 import { icon, confirmBox } from '../ui/components.js';
-import { exportAll, importAll, wipeAll, db, listBackups } from '../core/db.js';
+import { wipeAll, db, listBackups } from '../core/db.js';
+import { exportFlow, importFlow } from '../ui/backup.js';
 import { SCREENS, GROUPS } from '../ui/nav.js';
 import { SHORTCUTS } from '../ui/shortcuts.js';
 import { aiStatus, PROVIDERS } from '../ai/client.js';
 import { SECTION_NAMES } from './today.js';
+import { foldKey } from '../core/turkish.js';
 
 // SETTINGS — personalisation (spec §17). Visual preferences live on the dedicated Appearance page;
 // here: sidebar, favourites, home widgets,
@@ -27,6 +29,8 @@ export async function render(el, params) {
 
   el.innerHTML = String(html`
     <div class="hero"><h1>${L('Ayarlar', 'Settings')}</h1><p class="lede">${L('Gezinme, öğrenme, kaynaklar ve verilerin.', 'Navigation, learning, sources and your data.')}</p></div>
+    <div class="search-field settings-search">${icon('search')}<input class="input" id="setQ" data-search placeholder="${L('Ayarlarda ara… (ör. tema, yedek, kısayol)', 'Search settings… (e.g. theme, backup, shortcut)')}" aria-label="${L('Ayarlarda ara', 'Search settings')}"></div>
+    <p class="small muted" id="setNone" hidden>${L('Bu aramayla eşleşen ayar yok.', 'No setting matches this search.')}</p>
     <div class="settings-layout">
       <nav class="settings-nav">${[['appearance', L('Görünüm', 'Appearance')], ['navigation', L('Gezinme', 'Navigation')], ['home', L('Bugün ekranı', 'Today screen')], ['learning', L('Öğrenme', 'Learning')], ['ai', L('Yapay zekâ', 'AI')], ['shortcuts', L('Kısayollar', 'Shortcuts')], ['sources', L('Kaynaklar', 'Sources')], ['data', L('Veri ve yedek', 'Data & backups')], ['about', L('Hakkında', 'About')]].map(([id, t]) => html`<a href="#set-${id}" data-sec="${id}">${t}</a>`)}</nav>
       <div>
@@ -117,15 +121,24 @@ export async function render(el, params) {
     setSetting('shortcuts.' + i.dataset.sc, v, { silent: true }).then(() => { toast(L('Kısayol kaydedildi.', 'Shortcut saved.'), 'ok', 1200); again(); });
   }));
   $('#clearLex', el).onclick = async () => { if (await confirmBox(L('Sözlük önbelleği silinsin mi? (Kartların etkilenmez.)', 'Clear the dictionary cache? (Your cards are not affected.)'))) { await db.clear('lex'); toast(L('Önbellek temizlendi.', 'Cache cleared.'), 'ok'); again(); } };
-  $('#exp', el).onclick = async () => {
-    const name = `verbum-export-${new Date().toISOString().slice(0, 10)}.json`;
-    if (globalThis.VerbumAndroid?.share) { const data = await exportAll({ skipLex: true }); globalThis.VerbumAndroid.share(name, JSON.stringify(data)); return; }
-    download(name, JSON.stringify(await exportAll()));
-  };
-  $('#imp', el).onclick = async () => { const f = await pickFile('.json'); if (!f) return; try { await importAll(JSON.parse(await f.text())); toast(L('İçe aktarıldı.', 'Imported.'), 'ok'); setTimeout(() => location.reload(), 600); } catch (e) { toast(e.message, 'bad'); } };
+  $('#exp', el).onclick = () => exportFlow();
+  $('#imp', el).onclick = async () => { const f = await pickFile('.json,application/json'); if (!f) return; if (await importFlow(f)) setTimeout(() => location.reload(), 900); };
   el.querySelectorAll('[data-bk]').forEach((b) => (b.onclick = () => { const bk = backups.find((x) => x.key === b.dataset.bk); download(`verbum-${bk.key.replace(':', '-')}.json`, JSON.stringify(bk.data)); }));
   $('#wipe', el).onclick = async () => { if (await confirmBox(L('Tüm kartlar, kitaplar, notlar, anahtarlar ve ayarlar bu cihazdan kalıcı olarak silinsin mi? Bu geri alınamaz.', 'Permanently delete all cards, books, notes, keys and settings from this device? This cannot be undone.'))) { await wipeAll(); location.reload(); } };
   const nav = el.querySelectorAll('.settings-nav a');
   nav.forEach((a) => (a.onclick = (e) => { e.preventDefault(); el.querySelector(a.getAttribute('href'))?.scrollIntoView({ behavior: state.settings.motion === 'off' ? 'auto' : 'smooth' }); nav.forEach((x) => x.classList.toggle('on', x === a)); }));
   if (params[0]) setTimeout(() => el.querySelector('#set-' + params[0])?.scrollIntoView(), 50);
+  // Settings search: accent-insensitive, matches labels, help text and section titles.
+  $('#setQ', el).oninput = (e) => {
+    const q = foldKey(e.target.value.trim()); let any = false;
+    el.querySelectorAll('.settings-section').forEach((sec) => {
+      const head = foldKey(sec.querySelector('h2')?.textContent || ''), rows = [...sec.querySelectorAll('.setting-row')];
+      let hits = 0;
+      rows.forEach((r) => { const m = !q || head.includes(q) || foldKey(r.textContent).includes(q); r.hidden = !m; r.classList.toggle('hit', !!q && m && !head.includes(q)); if (m) hits++; });
+      const show = !q || head.includes(q) || hits > 0 || (!rows.length && foldKey(sec.textContent).includes(q));
+      sec.hidden = !show; if (show) any = true;
+    });
+    nav.forEach((a) => (a.hidden = !!q && el.querySelector(a.getAttribute('href'))?.hidden));
+    $('#setNone', el).hidden = any;
+  };
 }

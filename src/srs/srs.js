@@ -34,13 +34,24 @@ export function preview(card, now = new Date()) {
   return { 1: r[Rating.Again].card.due, 2: r[Rating.Hard].card.due, 3: r[Rating.Good].card.due, 4: r[Rating.Easy].card.due };
 }
 
-export async function grade(card, rating, { ms } = {}) {
-  const now = new Date();
-  const r = scheduler.next(revive(card.fsrs), now, rating);
-  card.fsrs = serialize(r.card);
-  await db.put('cards', card);
-  await db.put('revlog', { id: uid('rev'), card: card.id, kind: card.kind, rating, at: now.toISOString(), ms: ms || null, state: r.log.state, stability: r.card.stability });
-  return card;
+// One grade = one revlog entry + one schedule update, written in a single transaction. A card that is
+// already being graded is ignored, so a double click/tap cannot create duplicate reviews.
+const grading = new Set();
+export async function grade(card, rating, { ms, dir } = {}) {
+  if (grading.has(card.id)) return null;
+  grading.add(card.id);
+  try {
+    const now = new Date();
+    const r = scheduler.next(revive(card.fsrs), now, rating);
+    const fsrsNext = serialize(r.card);
+    // Recall facts used by the vocabulary ladder, kept on the card so the ladder never needs to
+    // rescan the whole review log: ok = recalled at least once, prod = recalled in production.
+    const recall = rating >= 2 ? { ok: 1, ...(card.recall?.prod || dir === 'production' ? { prod: 1 } : {}) } : card.recall;
+    if (recall) card.recall = recall;
+    await db.putAtomic([['cards', { ...card, fsrs: fsrsNext }], ['revlog', { id: uid('rev'), card: card.id, kind: card.kind, rating, at: now.toISOString(), ms: ms || null, state: r.log.state, stability: r.card.stability, ...(dir ? { dir } : {}) }]]);
+    card.fsrs = fsrsNext;
+    return card;
+  } finally { grading.delete(card.id); }
 }
 
 // Verbum learning states, derived from FSRS memory state (Verbum's own thresholds).
@@ -53,11 +64,19 @@ export function learnState(card) {
   return 'REVIEWING';
 }
 
+// Suspended cards keep their FSRS state and review log untouched; they are only left out of due
+// queues until unsuspended.
+export async function setSuspended(ids, on) {
+  const set = new Set(ids), rows = (await db.all('cards')).filter((c) => set.has(c.id));
+  rows.forEach((c) => { if (on) c.suspended = true; else delete c.suspended; });
+  await db.putAtomic(rows.map((c) => ['cards', c]));
+  return rows.length;
+}
 export async function dueCards({ limit = 200, kinds = null } = {}) {
   const now = Date.now();
   const all = await db.all('cards');
   return all
-    .filter((c) => (!kinds || kinds.includes(c.kind)) && new Date(c.fsrs.due).getTime() <= now)
+    .filter((c) => !c.suspended && (!kinds || kinds.includes(c.kind)) && new Date(c.fsrs.due).getTime() <= now)
     .sort((a, b) => new Date(a.fsrs.due) - new Date(b.fsrs.due))
     .slice(0, limit);
 }

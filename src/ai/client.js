@@ -67,6 +67,7 @@ export function classifyError({ status, body = '', network = false, offline = fa
   if (status === 401 || /invalid[_ ]api[_ ]key|invalid x-api-key|api key not valid|authentication|unauthorized/.test(b)) return 'INVALID_API_KEY';
   if (status === 403) return /permission|not allowed|forbidden/.test(b) && /model/.test(b) ? 'MODEL_UNAVAILABLE' : 'INVALID_API_KEY';
   if (status === 429) return 'RATE_LIMITED';
+  if (status === 405 || (status === 404 && !/model/.test(b) && !/not_found_error/.test(b))) return 'UNSUPPORTED_ENDPOINT';
   if (status === 404 || /model.{0,40}(not found|does not exist|not_found|is not supported|unsupported|unknown)/.test(b) || /not_found_error/.test(b)) return 'MODEL_UNAVAILABLE';
   if (status >= 500 || status === 529 || /overloaded/.test(b)) return 'PROVIDER_ERROR';
   return 'PROVIDER_ERROR';
@@ -82,6 +83,10 @@ export function errorText(code) {
     MODEL_UNAVAILABLE: [L('Model kullanılamıyor', 'Model unavailable'), L('Seçili model bu anahtarla erişilebilir değil ya da artık yok. Model listesini yenileyip başka bir model seç.', 'The selected model is not available for this key or no longer exists. Refresh the model list and pick another.')],
     PROVIDER_ERROR: [L('Sağlayıcı hatası', 'Provider error'), L('Sağlayıcı tarafında bir hata oluştu ya da sunucu yoğun. Bir süre sonra tekrar dene.', 'The provider returned an error or is overloaded. Try again shortly.')],
     NOT_CONFIGURED: [L('Yapılandırılmadı', 'Not configured'), L('Bu sağlayıcı için anahtar ya da model ayarlı değil.', 'No key or model is set for this provider.')],
+    TIMEOUT: [L('Zaman aşımı', 'Timed out'), L('Sağlayıcı zamanında yanıt vermedi. Bağlantını kontrol edip tekrar dene; uzun cevaplarda daha kısa bir istek deneyebilirsin.', 'The provider did not respond in time. Check your connection and retry; for long answers try a shorter request.')],
+    CANCELLED: [L('İptal edildi', 'Cancelled'), L('İstek durduruldu.', 'The request was stopped.')],
+    INVALID_RESPONSE: [L('Geçersiz yanıt', 'Invalid response'), L('Sağlayıcıdan beklenmeyen biçimde bir yanıt geldi. Tekrar dene; sürerse başka bir model seç.', 'The provider returned a response in an unexpected format. Retry; if it persists, choose another model.')],
+    UNSUPPORTED_ENDPOINT: [L('Desteklenmeyen uç nokta', 'Unsupported endpoint'), L('Bu adres sohbet isteğini desteklemiyor. Özel sağlayıcıda temel URL’nin OpenAI uyumlu bir /v1 adresi olduğundan emin ol.', 'This address does not support chat requests. For a custom provider make sure the base URL is an OpenAI-compatible /v1 endpoint.')],
     LIMIT_REACHED: [L('Uygulama içi limit', 'App-side limit reached'), L('AI Ayarları’nda belirlediğin günlük istek limitine ulaşıldı (bu limit yalnızca Verbum içindir, sağlayıcı faturalamasını sınırlamaz).', 'You reached the daily request limit set in AI Settings (an in-app limit only; it does not cap provider billing).')],
   };
   return T[code] || T.PROVIDER_ERROR;
@@ -91,7 +96,10 @@ export function errorText(code) {
 async function http(url, init) {
   let res;
   try { res = await fetch(url, init); }
-  catch (e) { throw new AIError(navigator.onLine === false ? 'OFFLINE' : 'NETWORK_ERROR', errorText(navigator.onLine === false ? 'OFFLINE' : 'NETWORK_ERROR')[1], scrub(e.message)); }
+  catch (e) {
+    if (e?.name === 'AbortError') throw new AIError('CANCELLED', errorText('CANCELLED')[1]);
+    throw new AIError(navigator.onLine === false ? 'OFFLINE' : 'NETWORK_ERROR', errorText(navigator.onLine === false ? 'OFFLINE' : 'NETWORK_ERROR')[1], scrub(e.message));
+  }
   if (!res.ok) {
     let body = '';
     try { body = await res.text(); } catch {}
@@ -99,6 +107,10 @@ async function http(url, init) {
     throw new AIError(code, errorText(code)[1], `HTTP ${res.status} ${scrub(body)}`);
   }
   return res;
+}
+async function jsonOf(res) {
+  const t = await res.text();
+  try { return JSON.parse(t); } catch { throw new AIError('INVALID_RESPONSE', errorText('INVALID_RESPONSE')[1], scrub(t.slice(0, 200))); }
 }
 async function* sse(res) {
   const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
@@ -126,12 +138,12 @@ const adapters = {
       if (!key) throw new AIError('NOT_CONFIGURED', errorText('NOT_CONFIGURED')[1]);
       return { url: 'https://api.anthropic.com' + path, headers: { ...headers, 'x-api-key': key, 'anthropic-dangerous-direct-browser-access': 'true' } };
     },
-    async send({ system, messages, maxTokens, temperature, stream, onText, model }) {
+    async send({ system, messages, maxTokens, temperature, stream, onText, model, signal }) {
       const { url, headers } = await this.endpoint('/v1/messages');
       const body = { model, max_tokens: maxTokens, system, messages, stream: !!stream };
       if (temperature != null) body.temperature = temperature;
-      const res = await http(url, { method: 'POST', headers, body: JSON.stringify(body) });
-      if (!stream) { const j = await res.json(); return { text: (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join(''), inTok: j.usage?.input_tokens || 0, outTok: j.usage?.output_tokens || 0 }; }
+      const res = await http(url, { method: 'POST', headers, body: JSON.stringify(body), signal });
+      if (!stream) { const j = await jsonOf(res); return { text: (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join(''), inTok: j.usage?.input_tokens || 0, outTok: j.usage?.output_tokens || 0 }; }
       let text = '', inTok = 0, outTok = 0;
       for await (const data of sse(res)) {
         let d; try { d = JSON.parse(data); } catch { continue; }
@@ -151,15 +163,15 @@ const adapters = {
   openai: {
     base(p = 'openai') { return (providerCfg(p).baseUrl || 'https://api.openai.com').replace(/\/$/, ''); },
     async headers(p = 'openai') { const key = await getSecret(p); if (!key) throw new AIError('NOT_CONFIGURED', errorText('NOT_CONFIGURED')[1]); return { 'content-type': 'application/json', authorization: 'Bearer ' + key }; },
-    async send({ system, messages, maxTokens, temperature, stream, onText, model }, p = 'openai') {
+    async send({ system, messages, maxTokens, temperature, stream, onText, model, signal }, p = 'openai') {
       const msgs = [{ role: 'system', content: system }, ...messages];
       const body = { model, messages: msgs, stream: !!stream };
       if (p === 'openai') body.max_completion_tokens = maxTokens; else body.max_tokens = maxTokens;
       if (stream) body.stream_options = { include_usage: true };
       if (temperature != null) body.temperature = temperature;
       const path = /\/v1$/.test(this.base(p)) ? '/chat/completions' : '/v1/chat/completions';
-      const res = await http(this.base(p) + path, { method: 'POST', headers: await this.headers(p), body: JSON.stringify(body) });
-      if (!stream) { const j = await res.json(); return { text: j.choices?.[0]?.message?.content || '', inTok: j.usage?.prompt_tokens || 0, outTok: j.usage?.completion_tokens || 0 }; }
+      const res = await http(this.base(p) + path, { method: 'POST', headers: await this.headers(p), body: JSON.stringify(body), signal });
+      if (!stream) { const j = await jsonOf(res); return { text: j.choices?.[0]?.message?.content || '', inTok: j.usage?.prompt_tokens || 0, outTok: j.usage?.completion_tokens || 0 }; }
       let text = '', inTok = 0, outTok = 0;
       for await (const data of sse(res)) {
         if (data === '[DONE]') break;
@@ -180,14 +192,14 @@ const adapters = {
   gemini: {
     base: 'https://generativelanguage.googleapis.com/v1beta',
     async headers() { const key = await getSecret('gemini'); if (!key) throw new AIError('NOT_CONFIGURED', errorText('NOT_CONFIGURED')[1]); return { 'content-type': 'application/json', 'x-goog-api-key': key }; },
-    async send({ system, messages, maxTokens, temperature, stream, onText, model }) {
+    async send({ system, messages, maxTokens, temperature, stream, onText, model, signal }) {
       const body = { systemInstruction: { parts: [{ text: system }] }, contents: messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: typeof m.content === 'string' ? m.content : JSON.stringify(m.content) }] })), generationConfig: { maxOutputTokens: maxTokens } };
       if (temperature != null) body.generationConfig.temperature = temperature;
       const name = model.startsWith('models/') ? model : 'models/' + model;
       const url = `${this.base}/${name}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`;
-      const res = await http(url, { method: 'POST', headers: await this.headers(), body: JSON.stringify(body) });
+      const res = await http(url, { method: 'POST', headers: await this.headers(), body: JSON.stringify(body), signal });
       const pick = (d) => (d.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
-      if (!stream) { const j = await res.json(); return { text: pick(j), inTok: j.usageMetadata?.promptTokenCount || 0, outTok: j.usageMetadata?.candidatesTokenCount || 0 }; }
+      if (!stream) { const j = await jsonOf(res); return { text: pick(j), inTok: j.usageMetadata?.promptTokenCount || 0, outTok: j.usageMetadata?.candidatesTokenCount || 0 }; }
       let text = '', inTok = 0, outTok = 0;
       for await (const data of sse(res)) {
         let d; try { d = JSON.parse(data); } catch { continue; }
@@ -270,26 +282,34 @@ export async function ai(opts) {
   const system = (opts.system || '') + '\n' + HONESTY + `\nInterface language: ${state.settings.lang === 'tr' ? 'Turkish' : 'English'}.`;
   const messages = opts.messages || [{ role: 'user', content: opts.prompt }];
   const t0 = Date.now();
+  // Cancellation + timeout: the caller may pass an AbortSignal; a timer aborts if the provider
+  // does not answer (first byte within 60 s, then at most 45 s of silence while streaming).
+  const ctrl = new AbortController(); let timedOut = false, timer = null;
+  const arm = (ms) => { clearTimeout(timer); timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, ms); };
+  if (opts.signal) { if (opts.signal.aborted) ctrl.abort(); else opts.signal.addEventListener('abort', () => ctrl.abort(), { once: true }); }
+  arm(opts.timeoutMs || 60000);
+  const onText = opts.onText ? (t) => { arm(45000); opts.onText(t); } : null;
   inflight++; emitStatus();
   try {
-    const r = await adapters[p].send({ system, messages, maxTokens: opts.maxTokens || state.settings.ai.maxTokens || 1600, temperature: opts.temperature, stream: !!opts.onText, onText: opts.onText, model });
+    const r = await adapters[p].send({ system, messages, maxTokens: opts.maxTokens || state.settings.ai.maxTokens || 1600, temperature: opts.temperature, stream: !!onText, onText, model, signal: ctrl.signal });
     lastOkAt = Date.now();
     await logUsage({ provider: p, model, inTok: r.inTok, outTok: r.outTok, cost: estimateCost(model, r.inTok, r.outTok), ok: true, ms: Date.now() - t0, feature: opts.feature || state.route.name, kind: opts.kind || 'request' });
     warnSpend();
     return r.text;
   } catch (e) {
-    const err = e instanceof AIError ? e : new AIError('PROVIDER_ERROR', errorText('PROVIDER_ERROR')[1], scrub(e.message));
-    lastError = { at: Date.now(), code: err.code };
+    let err = e instanceof AIError ? e : e?.name === 'AbortError' ? new AIError('CANCELLED', errorText('CANCELLED')[1]) : new AIError('PROVIDER_ERROR', errorText('PROVIDER_ERROR')[1], scrub(e.message));
+    if (err.code === 'CANCELLED' && timedOut) err = new AIError('TIMEOUT', errorText('TIMEOUT')[1]);
+    if (err.code !== 'CANCELLED') lastError = { at: Date.now(), code: err.code };
     await logUsage({ provider: p, model, ok: false, code: err.code, detail: err.detail ? scrub(err.detail) : '', ms: Date.now() - t0, feature: opts.feature || state.route.name, kind: opts.kind || 'request' });
     throw err;
-  } finally { inflight--; emitStatus(); }
+  } finally { clearTimeout(timer); inflight--; emitStatus(); }
 }
 
 export async function aiJSON(opts) {
   const text = await ai({ ...opts, system: (opts.system || '') + '\nReturn ONLY valid JSON, no prose, no code fences.' });
   const m = text.match(/[\[{][\s\S]*[\]}]/);
-  if (!m) throw new AIError('PROVIDER_ERROR', 'AI did not return JSON');
-  return JSON.parse(m[0]);
+  if (!m) throw new AIError('INVALID_RESPONSE', errorText('INVALID_RESPONSE')[1]);
+  try { return JSON.parse(m[0]); } catch { throw new AIError('INVALID_RESPONSE', errorText('INVALID_RESPONSE')[1]); }
 }
 
 export async function listModels(p = currentProvider()) { return adapters[p].models(); }

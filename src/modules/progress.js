@@ -1,4 +1,4 @@
-import { html, raw } from '../core/util.js';
+import { html, raw, $ } from '../core/util.js';
 import { L, state } from '../core/state.js';
 import { db } from '../core/db.js';
 import { learnState, STATE_LABEL } from '../srs/srs.js';
@@ -8,13 +8,29 @@ import { YES } from '../data/masterclass-yes.js';
 
 // 16 · PROGRESS & ANALYTICS — computed only from your own records. No population comparisons,
 // no "intelligence scores".
+const RANGES = [[7, '7 gün', '7 days'], [30, '30 gün', '30 days'], [90, '90 gün', '90 days'], [365, '1 yıl', '1 year'], [0, 'Tümü', 'All time']];
+const MIN_REVIEWS = 20; // below this, percentages are too noisy to show
+const pct = (a, b) => (b >= MIN_REVIEWS ? Math.round((100 * a) / b) : null);
+const info = (t) => html`<details class="stat-info"><summary aria-label="${L('Nasıl hesaplanır?', 'How is this calculated?')}">?</summary><p class="tiny">${t}</p></details>`;
+
 export async function render(el) {
   const cards = await db.all('cards'), rev = await db.all('revlog'), ses = await db.all('sessions');
-  const states = {}; cards.forEach((c) => { const s = learnState(c); states[s] = (states[s] || 0) + 1; });
+  const range = Number(sessionStorage.getItem('vrange') ?? 30);
+  const since = range ? Date.now() - range * 86400000 : 0;
+  const inR = (t) => t && new Date(t).getTime() >= since;
+  const states = {}; cards.forEach((c) => { const s = c.suspended ? null : learnState(c); if (s) states[s] = (states[s] || 0) + 1; });
   const words = cards.filter((c) => c.kind === 'word');
-  const retained = words.filter((c) => ['REVIEWING', 'MASTERED'].includes(learnState(c))).length;
-  const last30 = rev.filter((r) => Date.now() - new Date(r.at) < 30 * 86400000);
-  const acc = last30.length ? Math.round(100 * last30.filter((r) => r.rating >= 3).length / last30.length) : null;
+  const retained = words.filter((c) => !c.suspended && ['REVIEWING', 'MASTERED'].includes(learnState(c))).length;
+  const rr = rev.filter((r) => inR(r.at));
+  const acc = pct(rr.filter((r) => r.rating >= 3).length, rr.length);
+  const prod = rr.filter((r) => r.dir === 'production'), recog = rr.filter((r) => r.dir === 'recognition');
+  const accProd = pct(prod.filter((r) => r.rating >= 3).length, prod.length), accRec = pct(recog.filter((r) => r.rating >= 3).length, recog.length);
+  const timed = rr.filter((r) => r.ms > 0 && r.ms < 120000);
+  const avgMs = timed.length >= MIN_REVIEWS ? timed.reduce((a, r) => a + r.ms, 0) / timed.length : null;
+  const added = cards.filter((c) => inR(c.created)).length;
+  const studyDays = new Set([...rr.map((r) => r.at.slice(0, 10)), ...ses.filter((x) => inR(x.at)).map((x) => x.at.slice(0, 10))]).size;
+  const rangeLabel = L(...(RANGES.find((r) => r[0] === range) || RANGES[1]).slice(1));
+  const noData = (n) => html`<span class="nodata" title="${L(`En az ${MIN_REVIEWS} tekrar gerekir`, `Needs at least ${MIN_REVIEWS} reviews`)}">${L('yetersiz veri', 'not enough data')}<span class="tiny muted"> · ${n}/${MIN_REVIEWS}</span></span>`;
   // Activity heatmap (last 26 weeks)
   const dayCount = {};
   [...rev.map((r) => r.at), ...ses.map((s) => s.at), ...cards.map((c) => c.created)].forEach((t) => { if (!t) return; const k = t.slice(0, 10); dayCount[k] = (dayCount[k] || 0) + 1; });
@@ -29,18 +45,25 @@ export async function render(el) {
   const weakest = cards.filter((c) => c.fsrs.lapses > 0).sort((a, b) => b.fsrs.lapses - a.fsrs.lapses).slice(0, 10);
   el.innerHTML = String(html`
     <div class="hero"><h1>${L('İlerleme', 'Progress & Analytics')}</h1><p class="lede">${L('Yalnızca senin kayıtlarından hesaplanır.', 'Computed only from your own records.')}</p></div>
+    <div class="row between" style="flex-wrap:wrap;gap:8px;margin-bottom:var(--s-4)"><div class="seg" role="radiogroup" aria-label="${L('Dönem', 'Period')}">${RANGES.map(([d, tr, en]) => html`<button role="radio" data-range="${d}" class="${range === d ? 'on' : ''}" aria-checked="${range === d}">${L(tr, en)}</button>`)}</div><span class="tiny muted">${L('Seçili dönem', 'Selected period')}: ${rangeLabel}</span></div>
     <div class="grid g4 keep2">
-      <div class="card stat"><div class="v">${words.length}</div><div class="l">${L('öğrenilen kelime (kartta)', 'words learned (in cards)')}</div></div>
-      <div class="card stat"><div class="v">${retained}</div><div class="l">${L('kalıcı hafızada (tekrarda/ustalaşılmış)', 'retained (reviewing/mastered)')}</div></div>
-      <div class="card stat"><div class="v">${acc ?? '—'}${acc != null ? '%' : ''}</div><div class="l">${L('son 30 gün tekrar doğruluğu', 'review accuracy, last 30 days')}</div></div>
-      <div class="card stat"><div class="v">${streak}</div><div class="l">${L('günlük seri', 'day streak')}</div></div>
+      <div class="card stat"><div class="v">${rr.length}</div><div class="l">${L('tekrar', 'reviews')}</div>${info(L('Seçili dönemde verdiğin hatırlama notu sayısı (Tekrar/Zor/İyi/Kolay).', 'Number of recall grades (Again/Hard/Good/Easy) you gave in the selected period.'))}</div>
+      <div class="card stat"><div class="v">${acc != null ? acc + '%' : noData(rr.length)}</div><div class="l">${L('hatırlama oranı', 'recall rate')}</div>${info(L('“İyi” ya da “Kolay” verilen tekrarların payı. “Zor” ve “Tekrar” hatırlanmamış sayılır. 20 tekrardan azsa gösterilmez.', 'Share of reviews graded Good or Easy; Hard and Again count as not recalled. Hidden below 20 reviews.'))}</div>
+      <div class="card stat"><div class="v">${studyDays}</div><div class="l">${L('çalışılan gün', 'study days')}</div>${info(L('En az bir tekrar ya da kayıtlı oturum olan gün sayısı.', 'Days with at least one review or recorded session.'))}</div>
+      <div class="card stat"><div class="v">${added}</div><div class="l">${L('yeni kart', 'new cards')}</div>${info(L('Seçili dönemde oluşturulan kart sayısı.', 'Cards created in the selected period.'))}</div>
     </div>
-    <div class="section-title"><h3>${L('Çalışma takvimi', 'Training calendar')}</h3></div>
+    <div class="grid g4 keep2" style="margin-top:12px">
+      <div class="card stat"><div class="v">${words.length}</div><div class="l">${L('kelime kartı', 'word cards')}</div>${info(L('Tüm zamanlar; dönemden bağımsız.', 'All time; independent of the period.'))}</div>
+      <div class="card stat"><div class="v">${retained}</div><div class="l">${L('kalıcı hafızada', 'retained')}</div>${info(L('Durumu “Tekrarda” ya da “Ustalaşıldı” olan kelime kartları (askıdakiler hariç). Ustalaşıldı: FSRS kararlılığı ≥ 60 gün.', 'Word cards in Reviewing or Mastered (suspended excluded). Mastered: FSRS stability ≥ 60 days.'))}</div>
+      <div class="card stat"><div class="v">${accProd != null ? accProd + '%' : noData(prod.length)}</div><div class="l">${L('aktif hatırlama', 'active recall')}</div>${info(L('Tanımdan kelimeyi üretmen istenen (üretim yönü) tekrarlarda hatırlama oranı. Tanıma yönü' + (accRec != null ? ': %' + accRec : ': yetersiz veri') + '.', 'Recall rate on production-direction reviews (definition → word). Recognition direction' + (accRec != null ? ': ' + accRec + '%' : ': not enough data') + '.'))}</div>
+      <div class="card stat"><div class="v">${avgMs != null ? (avgMs / 1000).toFixed(1) + ' s' : noData(timed.length)}</div><div class="l">${L('ort. yanıt süresi', 'avg response time')}</div>${info(L('Kart gösterildikten notu verene kadar geçen ortalama süre (2 dakikadan uzun olanlar dışarıda).', 'Average time from showing a card to grading it (over 2 minutes excluded).'))}</div>
+    </div>
+    <div class="section-title"><h3>${L('Çalışma takvimi', 'Training calendar')}</h3><span class="small muted">${L('Günlük seri', 'Day streak')}: <strong>${streak}</strong></span></div>
     <div class="card"><div class="heat">${days.map((d) => { const n = dayCount[d] || 0; return raw(`<i class="${n > 20 ? 'l3' : n > 8 ? 'l2' : n ? 'l1' : ''}" title="${d}: ${n}"></i>`); })}</div></div>
     <div class="grid g2" style="margin-top:16px">
       <div class="card"><div class="caps">${L('Haftalık tekrar (son 12 hafta)', 'Weekly reviews (last 12 weeks)')}</div>
         <svg viewBox="0 0 360 120" style="width:100%;margin-top:10px">${raw(weeks.map((w, i) => `<rect x="${i * 30 + 4}" y="${110 - 100 * w.n / maxW}" width="22" height="${100 * w.n / maxW}" rx="3" fill="var(--line-strong)"/><rect x="${i * 30 + 4}" y="${110 - 100 * w.ok / maxW}" width="22" height="${100 * w.ok / maxW}" rx="3" fill="var(--accent)"/>`).join(''))}</svg>
-        <div class="tiny muted">${L('Altın: doğru hatırlanan · gri: toplam', 'Gold: recalled correctly · grey: total')}</div></div>
+        <div class="tiny muted">${L('Vurgu rengi: doğru hatırlanan · gri: toplam', 'Accent: recalled correctly · grey: total')}</div></div>
       <div class="card"><div class="caps">${L('Kart durumları', 'Card states')}</div><div class="stack" style="margin-top:10px">${Object.entries(STATE_LABEL).map(([k, v]) => html`<div><div class="row between small"><span>${L(...v)}</span><span>${states[k] || 0}</span></div>${raw(String(progressBar((states[k] || 0) / Math.max(1, cards.length))))}</div>`)}</div></div>
     </div>
     <div class="grid g3" style="margin-top:16px">
@@ -56,4 +79,5 @@ export async function render(el) {
     <div class="section-title"><h3>${L('Zayıf noktalar', 'Weak spots')}</h3></div>
     <div class="card">${weakest.length ? weakest.map((c) => html`<div class="list-row"><span class="grow">${c.front}</span><span class="badge bad">${c.fsrs.lapses} ${L('unutma', 'lapses')}</span></div>`) : html`<span class="muted small">${L('Henüz yok.', 'None yet.')}</span>`}
       ${weakest.length ? html`<a class="btn small" href="#/gym/play/weak/all" style="margin-top:10px">${L('Zayıf nokta antrenmanı', 'Weakness training')}</a>` : ''}</div>`);
+  el.querySelectorAll('[data-range]').forEach((b) => (b.onclick = () => { sessionStorage.setItem('vrange', b.dataset.range); render(el); }));
 }

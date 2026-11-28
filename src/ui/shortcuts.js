@@ -60,14 +60,14 @@ export function initShortcuts() {
     if (mod && k === 'j') { e.preventDefault(); toggleAiPanel(); return; }
     if (mod && k === 'b') { e.preventDefault(); setSetting('sidebar.collapsed', !state.settings.sidebar.collapsed); return; }
     if (document.querySelector('.modal-back')) {
-      if (k === 'Escape') { e.preventDefault(); const back = document.querySelectorAll('.modal-back'); back[back.length - 1].querySelector('[data-close]')?.click() || back[back.length - 1].remove(); }
+      if (k === 'Escape') { e.preventDefault(); const all = document.querySelectorAll('.modal-back'); const b = all[all.length - 1]; const x = b.querySelector('[data-close]'); if (x) x.click(); else b.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
       return;
     }
     if (mod && k === 's') { e.preventDefault(); if (actions.save) actions.save(); else toast(L('Bu ekranda kaydedilecek bir şey yok.', 'Nothing to save on this screen.'), 'info', 1600); return; }
     if (mod && k === 'Enter') { if (actions.submit) { e.preventDefault(); actions.submit(); } return; }
     if (k === 'Escape') {
       if (document.querySelector('.menu')) { document.querySelector('.menu').remove(); return; }
-      if (document.body.classList.contains('nav-open')) { document.body.classList.remove('nav-open'); return; }
+      if (document.body.classList.contains('nav-open')) { document.getElementById('navBack')?.click(); return; }
       if (aiPanelState().focus) { closeAiFocus(); return; }
       if (typing(e.target)) { e.target.blur(); return; }
       if (actions.back) { actions.back(); return; }

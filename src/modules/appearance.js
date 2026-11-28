@@ -54,6 +54,18 @@ export async function render(el) {
           seg('motion', s.motion, [['full', L('Tam', 'Full')], ['reduced', L('Azaltılmış', 'Reduced')], ['off', L('Kapalı', 'Off')]]))}
       </section>
 
+      <section class="settings-section" id="ap-type"><h2>${L('Tipografi', 'Typography')}</h2>
+        ${row(L('Sözlük başlıkları ve alıntılar', 'Dictionary headwords & quotations'), L('Literata editoryal bir serif; Inter arayüz yazı tipi.', 'Literata is an editorial serif; Inter is the interface typeface.'),
+          seg('type.headwords', s.type?.headwords || 'serif', [['serif', 'Literata'], ['sans', 'Inter']]))}
+        ${row(L('Okuma yazı tipi', 'Reading typeface'), L('Kitap okuyucuda kullanılır.', 'Used in the book reader.'), seg('reader.font', s.reader?.font || 'serif', [['serif', 'Literata'], ['sans', 'Inter']]))}
+        ${[['size', L('Okuma boyutu', 'Reading size'), 0.9, 1.6, 0.02, (v) => Math.round(v * 16) + 'px'], ['lh', L('Satır aralığı', 'Line spacing'), 1.4, 2.2, 0.05, (v) => v.toFixed(2)], ['para', L('Paragraf aralığı', 'Paragraph spacing'), 0.4, 2, 0.1, (v) => v.toFixed(1) + 'em'], ['width', L('Okuma genişliği', 'Reading width'), 480, 920, 20, (v) => v + 'px']].map(([k, label, mn, mx, st, f]) => {
+          const v = Number(s.reader?.[k] ?? { size: 1.12, lh: 1.75, para: 1, width: 680 }[k]);
+          return row(label, '', html`<div class="row" style="gap:10px;flex-wrap:nowrap"><input type="range" min="${mn}" max="${mx}" step="${st}" value="${v}" data-reader="${k}" style="width:160px" aria-label="${label}"><span class="small mono" style="min-width:52px" data-out="${k}">${f(v)}</span></div>`);
+        })}
+        ${row(L('Osmanlıca (Arap harfli) yazı boyutu', 'Ottoman (Arabic-script) text size'), html`<span class="arabic" style="font-size:calc(1.3em * var(--arabic-scale))">لسان · كتاب</span>`,
+          html`<div class="row" style="gap:10px;flex-wrap:nowrap"><input type="range" min="0.9" max="1.6" step="0.05" value="${s.type?.ottomanScale || 1.15}" id="osz" style="width:160px" aria-label="${L('Osmanlıca yazı boyutu', 'Ottoman text size')}"><span class="small mono" id="oszv" style="min-width:52px">${Math.round((s.type?.ottomanScale || 1.15) * 100)}%</span></div>`)}
+      </section>
+
       <section class="settings-section" id="ap-sample"><h2>${L('Önizleme', 'Preview')}</h2>
         <div class="live-sample">
           <div class="row between" style="margin-bottom:6px"><span class="eyebrow">${L('Günün kelimesi', 'Word of the day')} · TR</span><span class="badge b">${L('yeni', 'new')}</span></div>
@@ -81,9 +93,17 @@ export async function render(el) {
     $('#fsDown', el).onclick = () => step(-1);
     $('#fsUp', el).onclick = () => step(1);
     el.querySelectorAll('[data-seg]').forEach((b) => (b.onclick = async () => { await setSetting(b.dataset.seg, b.dataset.v); draw(); }));
+    const FMT = { size: (v) => Math.round(v * 16) + 'px', lh: (v) => v.toFixed(2), para: (v) => v.toFixed(1) + 'em', width: (v) => v + 'px' };
+    el.querySelectorAll('[data-reader]').forEach((i) => {
+      i.oninput = () => { const k = i.dataset.reader, v = Number(i.value); el.querySelector(`[data-out="${k}"]`).textContent = FMT[k](v); };
+      i.onchange = () => setSetting('reader', { ...(state.settings.reader || {}), [i.dataset.reader]: Number(i.value) }, { silent: true });
+    });
+    const osz = $('#osz', el);
+    osz.oninput = () => { $('#oszv', el).textContent = Math.round(Number(osz.value) * 100) + '%'; document.documentElement.style.setProperty('--arabic-scale', osz.value); };
+    osz.onchange = () => setSetting('type.ottomanScale', Number(osz.value), { silent: true });
     $('#hc', el).onchange = async (e) => { await setSetting('contrast', e.target.checked ? 'high' : 'normal'); draw(); };
     $('#apReset', el).onclick = async () => {
-      for (const [k, v] of [['theme', 'graphite'], ['accent', ''], ['fontScale', 1], ['density', 'comfortable'], ['contrast', 'normal'], ['motion', 'full']]) await setSetting(k, v, { silent: true });
+      for (const [k, v] of [['theme', 'graphite'], ['accent', ''], ['fontScale', 1], ['density', 'comfortable'], ['contrast', 'normal'], ['motion', 'full'], ['type', { headwords: 'serif', ottomanScale: 1.15 }], ['reader', { ...(state.settings.reader || {}), size: 1.12, lh: 1.75, para: 1, width: 680, font: 'serif' }]]) await setSetting(k, v, { silent: true });
       await setSetting('theme', 'graphite');
       toast(L('Görünüm varsayılana döndü.', 'Appearance reset.'), 'ok', 1600); draw();
     };

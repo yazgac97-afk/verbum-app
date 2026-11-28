@@ -1,3 +1,4 @@
+import { canSpeak, speakText } from '../core/speech.js';
 import { html, raw, esc, md, $ } from '../core/util.js';
 import { L, state, toast } from '../core/state.js';
 import { icon, srcBadge, spinner } from '../ui/components.js';
@@ -9,14 +10,14 @@ import { audioUrl } from '../lexicon/lookup.js';
 export const uiLang = () => state.settings.lang;
 
 // ── Speech synthesis (where the platform provides voices) ──
-export function canSpeak() { return typeof speechSynthesis !== 'undefined'; }
-export function speak(text, lang) {
-  if (!canSpeak()) { toast(L('Bu cihazda sesli okuma yok.', 'Text-to-speech is not available on this device.')); return; }
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = lang === 'tr' ? 'tr-TR' : lang === 'fr' ? 'fr-FR' : 'en-GB';
-  const v = speechSynthesis.getVoices().find((x) => x.lang && x.lang.toLowerCase().startsWith(u.lang.slice(0, 2)));
-  if (v) u.voice = v;
-  speechSynthesis.cancel(); speechSynthesis.speak(u);
+export { canSpeak };
+// Speaks through the browser engine or, in the Android app, the native TextToSpeech bridge.
+// Reports clearly when no engine is available instead of failing silently.
+export async function speak(text, lang, opts = {}) {
+  const v = state.settings.voice || {};
+  const r = await speakText(text, lang, { rate: opts.rate || v.rate || 1, voice: opts.voice || (lang === 'en' ? v.ttsEn : v.ttsTr) || '' });
+  if (!r.ok) toast(r.reason === 'unsupported' ? L('Bu cihazda sesli okuma motoru yok.', 'No text-to-speech engine on this device.') : r.reason === 'initialising' ? L('Ses motoru başlatılıyor; birazdan tekrar dene.', 'The speech engine is starting; try again in a moment.') : L('Sesli okuma başarısız oldu. Cihazın ses ayarlarında bu dil için bir ses yüklü olmayabilir.', 'Speech failed. A voice for this language may not be installed on the device.'), 'warn', 3500);
+  return r;
 }
 
 // ── "Configure AI" call-to-action shown by every AI feature when no provider is set up ──
@@ -126,7 +127,16 @@ export function timelineView(ety) {
   const eras = [[0, L('Modern', 'Modern')], [1, L('Erken modern', 'Early modern')], [2, L('17.–19. yy', '17th–19th c.')], [3, L('Geç Orta Çağ', 'Late medieval')], [4, L('Orta Çağ', 'Medieval')], [5, L('Erken Orta Çağ', 'Early medieval')], [6, L('Antik', 'Classical')], [7, L('Eski Çağ', 'Antiquity')], [8, L('Ana dil (yeniden kurulmuş)', 'Proto (reconstructed)')], [9, L('Derin ana dil', 'Deep proto')]];
   const hit = new Set((ety?.steps || []).map((s) => (LANGS[s.lang] ? LANGS[s.lang][2] : null)).filter((x) => x != null));
   hit.add(0);
+  const steps = ety?.steps || [];
+  const recon = steps.filter((x) => /^\*/.test(x.form || '') || /-pro$/.test(x.lang || '')).length;
+  const dated = (ety?.dates || []).length;
   return html`<div class="timeline-bar">${eras.slice().reverse().map(([e, label]) => html`<div style="flex:1" class="${hit.has(e) ? 'hit' : ''}">${label}</div>`)}</div>
+  <ul class="tl-key">
+    <li><b>${L('İlk yazılı kayıt', 'Earliest recorded attestation')}:</b> ${dated ? ety.dates.join(', ') : L('kaynakta tarih yok', 'no date in the source')}</li>
+    <li><b>${L('Yeniden kurulmuş biçimler', 'Reconstructed forms')}:</b> ${recon ? L(`${recon} adet (yıldızlı, yazılı kaydı olmayan varsayımsal biçimler)`, `${recon} (starred, hypothetical forms with no written record)`) : L('yok', 'none')}</li>
+    <li><b>${L('Dönem yerleşimi', 'Period placement')}:</b> ${L('dil koduna göre tahminî', 'estimated from the language code')}</li>
+  </ul>
+  <div class="tiny muted">${L('İlk yazılı kayıt, kelimenin ortaya çıktığı tarih değildir; yalnızca bilinen en eski belgedir.', 'The earliest record is not when a word was born; it is only the oldest known document.')}</div>
   <div class="tiny muted" style="margin-top:6px">${L('Dönemler dil koduna göre yaklaşık yerleştirilir; kesin tarih yalnızca kaynakta tarih varsa gösterilir.', 'Eras are placed approximately by language code; exact dates appear only when the source gives one.')}</div>`;
 }
 

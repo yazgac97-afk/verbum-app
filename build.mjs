@@ -26,7 +26,15 @@ const fonts = [];
 for (const sub of ['latin', 'latin-ext']) {
   for (const [w, st] of [[400, 'normal'], [400, 'italic'], [500, 'normal'], [600, 'normal'], [700, 'normal']]) fonts.push(face('Inter', 'inter', `inter-${sub}-${w}-${st}.woff2`, w, st, sub));
 }
+// Literata (OFL): optional serif for headwords, quotations and book reading. Three styles only.
+for (const sub of ['latin', 'latin-ext']) {
+  for (const [w, st] of [[400, 'normal'], [400, 'italic'], [600, 'normal']]) fonts.push(face('Literata', 'literata', `literata-${sub}-${w}-${st}.woff2`, w, st, sub));
+}
 fonts.push(face('Amiri', 'amiri', 'amiri-arabic-400-normal.woff2', 400, 'normal', 'arabic'));
+// Brand mark (brand/mark.svg) — used for the favicon and the start-up splash.
+const markPath = fs.readFileSync(path.join(root, 'brand/mark.svg'), 'utf8').match(/<path d="([^"]+)"/)[1];
+const favicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0C0D10"/><path fill="#C5AA80" transform="translate(9 9) scale(.72)" d="${markPath}"/></svg>`;
+const splash = `<div class="splash" aria-hidden="true"><svg viewBox="0 0 64 64" width="56" height="56"><path fill="currentColor" d="${markPath}"/></svg><div class="splash-wm">VERBUM</div><div class="splash-tag">LINGUA · RATIO · ELOQUENTIA</div></div>`;
 const css = fs.readFileSync(path.join(root, 'src/styles/app.css'), 'utf8');
 const worker = fs.readFileSync(path.join(root, 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs'), 'utf8');
 
@@ -36,8 +44,9 @@ const htmlDoc = `<!DOCTYPE html>
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#121212">
 <title>Verbum</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,${Buffer.from(favicon).toString('base64')}">
 <style>${fonts.join('')}${css}</style>
-</head><body><div id="app"></div>
+</head><body><div id="app">${splash}</div>
 <script type="text/plain" id="pdfw">${worker.replace(/<\/script/gi, '<\\/script')}</script>
 <script>(function(){try{var t=document.getElementById('pdfw').textContent;globalThis.__PDF_WORKER_URL__=URL.createObjectURL(new Blob([t],{type:'text/javascript'}));}catch(e){}})();</script>
 <script>${js.replace(/<\/script/gi, '<\\/script')}</script>

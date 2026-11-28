@@ -6,6 +6,7 @@ import { db } from '../core/db.js';
 import { langName } from '../lexicon/langcodes.js';
 import { foldKey } from '../core/turkish.js';
 import { chainView, timelineView, anatomyView, runAI, uiLang } from './shared.js';
+import { pushLayer, popLayer } from '../ui/layers.js';
 import { saveNote } from '../core/notebook.js';
 
 // ETYMOLOGY ATLAS (spec §6) — interactive graph built ONLY from the source's etymology templates:
@@ -56,18 +57,20 @@ export async function render(el, params) {
   const shared = graph.sharedCount();
   out.innerHTML = String(html`
     ${cmpWord ? html`<div class="notice ${shared ? 'ok' : ''}" style="margin-bottom:12px">${icon('layers')}<div>${cmp?.found ? (shared ? L(`Kaynaklara göre ortak ${shared} ata biçim bulundu (vurgulu).`, `The sources share ${shared} ancestor form(s) (highlighted).`) : L('Kaynaklarda ortak bir ata biçim yok. Bu, akraba olmadıkları anlamına gelmeyebilir; yalnızca belgelenmemiştir.', 'The sources share no ancestor form. That does not prove they are unrelated — only that it is not documented.')) : L(`“${cmpWord}” için kaynak bulunamadı.`, `No source entry for “${cmpWord}”.`)}</div></div>` : ''}
+    <div class="seg atlas-mode" role="radiogroup" aria-label="${L('Görünüm', 'View')}"><button data-am="graph" role="radio">${icon('tree')}${L('Grafik', 'Graph')}</button><button data-am="list" role="radio">${icon('rows')}${L('Soy çizgisi', 'Lineage')}</button></div>
     <div class="graph-wrap" id="gw">
       <svg id="svg" role="img" aria-label="${L('Etimoloji grafiği', 'Etymology graph')}"><g id="vp"></g></svg>
       <div class="graph-tools" role="toolbar" aria-label="${L('Grafik araçları', 'Graph tools')}">
         <button class="icon-btn" data-z="in" title="${L('Yakınlaştır', 'Zoom in')}" aria-label="${L('Yakınlaştır', 'Zoom in')}">${icon('zoomin')}</button>
         <button class="icon-btn" data-z="out" title="${L('Uzaklaştır', 'Zoom out')}" aria-label="${L('Uzaklaştır', 'Zoom out')}">${icon('zoomout')}</button>
         <button class="icon-btn" data-z="fit" title="${L('Sığdır', 'Fit')}" aria-label="${L('Sığdır', 'Fit')}">${icon('target')}</button>
+        <button class="icon-btn" id="gFull" title="${L('Tam ekran', 'Fullscreen')}" aria-label="${L('Tam ekran', 'Fullscreen')}">${icon('expand')}</button>
         <button class="icon-btn" id="saveDisc" title="${L('Keşfi kaydet', 'Save discovery')}" aria-label="${L('Keşfi kaydet', 'Save discovery')}">${icon('bookmark')}</button>
       </div>
       <div class="graph-legend">${[['inherited', L('miras', 'inherited'), 'var(--ink-3)', ''], ['borrowed', L('alıntı', 'borrowed'), 'var(--accent)', 'dashed'], ['derived', L('türetilmiş', 'derived'), 'var(--ink-3)', 'dotted'], ['cognate', L('akraba', 'cognate'), 'var(--ink-3)', 'dotted'], ['part', L('parça', 'part'), 'var(--ok)', '']].map(([k, t, c, st]) => html`<span><i style="border-color:${c};border-top-style:${st || 'solid'}"></i>${t}</span>`)}<span>${L('← bugün · geçmiş →', '← today · past →')}</span></div>
       <div id="nodeCard"></div>
     </div>
-    <div class="row between" style="margin:8px 0 var(--s-8)"><span class="tiny muted">${L('Sürükle: kaydır · Tekerlek/çimdik: yakınlaştır · Düğüme tıkla: ayrıntı · “+” grupları açar', 'Drag: pan · Wheel/pinch: zoom · Click a node: details · “+” expands groups')}</span><button class="btn ghost sm" id="listView">${L('Liste görünümü', 'List view')}</button></div>
+    <div class="row between" id="gHint" style="margin:8px 0 var(--s-8)"><span class="tiny muted">${L('Sürükle: kaydır · Tekerlek/çimdik: yakınlaştır · Düğüme tıkla: ayrıntı · “+” grupları açar', 'Drag: pan · Wheel/pinch: zoom · Click a node: details · “+” expands groups')}</span></div>
     <div id="listBox" hidden class="card" style="margin-bottom:var(--s-8)">${etys.length ? etys.map((e) => chainView(entry.wikt.title, lang, e)) : ''}</div>
 
     <div class="grid g2">
@@ -87,8 +90,22 @@ export async function render(el, params) {
 
   const view = new GraphView($('#gw', out), graph, { onSelect: (n) => nodeCard(out, n, view, graph) });
   view.draw(); view.fit();
-  if (matchMedia('(max-width: 760px)').matches) { $('#listBox', out).hidden = false; $('#gw', out).style.height = '52vh'; }
-  $('#listView', out).onclick = () => { const b = $('#listBox', out); b.hidden = !b.hidden; };
+  // Phones start in the structured lineage view; the interactive graph is one tap away.
+  const setMode = (m) => {
+    const list = m === 'list';
+    $('#gw', out).hidden = list; $('#listBox', out).hidden = !list; $('#gHint', out).hidden = list;
+    out.querySelectorAll('[data-am]').forEach((b) => { b.classList.toggle('on', b.dataset.am === m); b.setAttribute('aria-checked', String(b.dataset.am === m)); });
+    if (!list) requestAnimationFrame(() => view.fit());
+  };
+  out.querySelectorAll('[data-am]').forEach((b) => (b.onclick = () => setMode(b.dataset.am)));
+  setMode(matchMedia('(max-width: 599px)').matches ? 'list' : 'graph');
+  let fullLayer = null;
+  const exitFull = (fromHistory) => { $('#gw', out).classList.remove('graph-full'); document.body.classList.remove('graph-full-on'); $('#gFull', out).innerHTML = String(icon('expand')); if (fullLayer && fromHistory !== true) popLayer(fullLayer); fullLayer = null; requestAnimationFrame(() => view.fit()); };
+  $('#gFull', out).onclick = () => {
+    if (fullLayer) return exitFull();
+    $('#gw', out).classList.add('graph-full'); document.body.classList.add('graph-full-on'); $('#gFull', out).innerHTML = String(icon('shrink'));
+    fullLayer = pushLayer(() => exitFull(true), 'graph'); requestAnimationFrame(() => view.fit());
+  };
   out.querySelectorAll('[data-z]').forEach((b) => (b.onclick = () => (b.dataset.z === 'fit' ? view.fit() : view.zoomBy(b.dataset.z === 'in' ? 1.25 : 0.8))));
   $('#saveDisc', out).onclick = () => saveNote({ title: L('Etimoloji keşfi: ', 'Etymology discovery: ') + (cmpWord ? `${word} × ${cmpWord}` : word), text: graph.describe(), source: 'Wiktionary (CC BY-SA 4.0) · Verbum Atlas', tags: ['etymology'] });
   const src = `SOURCE (Wiktionary etymology text): ${etys.map((e) => e.text).join(' || ') || 'none'}${sum.tdkOrigin ? `\nTDK origin field: ${sum.tdkOrigin}` : ''}`;

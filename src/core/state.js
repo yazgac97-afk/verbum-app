@@ -2,7 +2,7 @@ import { kvGet, kvSet } from './db.js';
 
 // Global app state + bilingual text helper + settings with versioned migration.
 // L('Türkçe', 'English') returns the string for the active interface language.
-export const APP_VERSION = '0.3.1';
+export const APP_VERSION = '0.4.0';
 
 export const HOME_SECTIONS = ['continue', 'word', 'etymology', 'rhetoric', 'challenge', 'review', 'progress', 'masterclass'];
 
@@ -43,7 +43,8 @@ const DEFAULTS = {
   },
   onboarded: false,
   voice: { ttsTr: '', ttsEn: '' },
-  reader: { size: 1.12, lh: 1.75, width: 680 },
+  reader: { size: 1.12, lh: 1.75, width: 680, para: 1, font: 'serif' },  // font: serif (Literata) | sans (Inter)
+  type: { headwords: 'serif', ottomanScale: 1.15 },  // dictionary headwords & quotations; Arabic-script size
 };
 
 export const state = { settings: structuredClone(DEFAULTS), route: { name: 'today', params: {} }, context: {} };
@@ -55,6 +56,7 @@ export const THEMES = {
   forest: { tr: 'Orman', en: 'Forest', bg: '#101713', surface: '#19231D', ink: '#E5EDE7', accent: '#7CC9A0', dark: true },
   bronze: { tr: 'Obsidyen Bronz', en: 'Obsidian Bronze', bg: '#121212', surface: '#1E1E1E', ink: '#E8E2D9', accent: '#B89A70', dark: true },
   ivory: { tr: 'Fildişi Açık', en: 'Ivory Light', bg: '#F7F7F5', surface: '#FFFFFF', ink: '#202124', accent: '#2563EB', dark: false },
+  obsidian: { tr: 'Verbum Obsidyen', en: 'Verbum Obsidian', bg: '#0C0D10', surface: '#191C22', ink: '#F1F2F4', accent: '#7195F5', dark: true },
 };
 export const ACCENTS = ['#8AB4F8', '#6EA8FE', '#A78BFA', '#7CC9A0', '#5EC2C2', '#E0A458', '#B89A70', '#F28B82', '#ECECEC'];
 const listeners = new Set();
@@ -100,7 +102,7 @@ export async function setSetting(path, value, { silent = false } = {}) {
   keys.slice(0, -1).forEach((k) => { o[k] = o[k] ?? {}; o = o[k]; });
   o[keys.at(-1)] = value;
   await kvSet('settings', state.settings);
-  if (/^(theme|accent|contrast|fontScale|density|motion|lang)$/.test(path) || path.startsWith('sidebar.')) applyAppearance();
+  if (/^(theme|accent|contrast|fontScale|density|motion|lang)$/.test(path) || path.startsWith('sidebar.') || path.startsWith('type.')) applyAppearance();
   if (!silent) emit(path);
 }
 export function applyAppearance() {
@@ -113,6 +115,8 @@ export function applyAppearance() {
   root.lang = s.lang;            // correct Turkish casing (i/İ, ı/I) in any CSS text transform
   root.style.colorScheme = t.dark ? 'dark' : 'light';
   root.style.setProperty('--fs-scale', String(s.fontScale || 1));
+  root.dataset.headwords = s.type?.headwords === 'sans' ? 'sans' : 'serif';
+  root.style.setProperty('--arabic-scale', String(Math.min(1.6, Math.max(0.9, Number(s.type?.ottomanScale) || 1.15))));
   if (/^#[0-9a-f]{6}$/i.test(s.accent || '')) { root.style.setProperty('--accent', s.accent); root.style.setProperty('--accent-ink', inkOn(s.accent)); }
   else { root.style.removeProperty('--accent'); root.style.removeProperty('--accent-ink'); }
   document.body && document.body.classList.toggle('sb-collapsed', !!s.sidebar?.collapsed);

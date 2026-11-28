@@ -1,0 +1,537 @@
+[
+ [
+  "Back closes the navigation drawer first",
+  true,
+  ""
+ ],
+ [
+  "\u2026and keeps the route",
+  true,
+  "#/lexicon"
+ ],
+ [
+  "Back closes the command palette",
+  true,
+  ""
+ ],
+ [
+  "Back closes the AI sheet on the cover screen",
+  true,
+  ""
+ ],
+ [
+  "Back closes a dialog",
+  true,
+  ""
+ ],
+ [
+  "Drawer link opens its screen (no history race)",
+  true,
+  "#/quotes"
+ ],
+ [
+  "Draft text survives a language switch",
+  true,
+  "Taslak metin: dil de\u011fi\u015fince kaybolmamal\u0131."
+ ],
+ [
+  "Starting without a route resumes the last screen",
+  true,
+  "#/masterclass/yes/3"
+ ],
+ [
+  "Unknown route opens Today with a notice",
+  true,
+  "\u201cyokboyle\u201d ad\u0131nda bir ekran yok; Bug\u00fcn a\u00e7\u0131ld\u0131."
+ ],
+ [
+  "Malformed route encoding does not crash",
+  true,
+  ""
+ ],
+ [
+  "Shell: no runtime errors",
+  true,
+  "[]"
+ ],
+ [
+  "Triple-click on a rating writes exactly one review",
+  true,
+  "(147, 148)"
+ ],
+ [
+  "Review: no runtime errors",
+  true,
+  "[]"
+ ],
+ [
+  "Entry shows a section index on the cover screen",
+  true,
+  ""
+ ],
+ [
+  "Pronunciation group is present",
+  true,
+  ""
+ ],
+ [
+  "Word note saves to the notebook linked to the word",
+  true,
+  ""
+ ],
+ [
+  "Comparison view renders one column per word",
+  true,
+  "2"
+ ],
+ [
+  "Atlas opens in lineage view on the cover screen",
+  true,
+  ""
+ ],
+ [
+  "Atlas switches to the graph",
+  true,
+  ""
+ ],
+ [
+  "Graph fullscreen opens and Back exits it without leaving the page",
+  true,
+  "#/atlas/melancholy/en"
+ ],
+ [
+  "Accentless Turkish search suggests \u201c\u0131st\u0131rap\u201d for \u201cistirap\u201d",
+  true,
+  "kelimeler\n\u0131st\u0131rap\ntr\nkaynaklarda ara: istirap\ntr \u00b7 enter\nanlamdan kelime bul (ai ters s\u00f6zl\u00fck)"
+ ],
+ [
+  "Lexicon: no runtime errors",
+  true,
+  "[]"
+ ],
+ [
+  "Studio shows rule-based diagnostics labelled as not AI",
+  true,
+  "Te\u015fhis\nkural tabanl\u0131 \u00b7 cihazda \u00b7 AI de\u011fil\nTekrar eden kelimeler\nreally \u00d72 \u00b7 important \u00d72 \u00b7 thing \u00d72\nDolgu / g\u00fc\u00e7lendirici s\u00f6zc\u00fckler\nreally \u00d72 \u00b7 basically \u00d71\nMu\u011flak s\u00f6zc\u00fckler\nthing \u00d72 \u00b7 important \u00d72\nMut"
+ ],
+ [
+  "\u2026counting fillers, vague and absolute words",
+  true,
+  "Te\u015fhis\nkural tabanl\u0131 \u00b7 cihazda \u00b7 AI de\u011fil\nTekrar eden kelimeler\nreally \u00d72 \u00b7 important \u00d72 \u00b7 thing \u00d72\nDolgu / g\u00fc\u00e7lendirici s\u00f6zc\u00fckler\nreally \u00d72 \u00b7 basically \u00d71\nMu\u011flak s\u00f6zc\u00fckler\nthing \u00d72 \u00b7 important \u00d72\nMutlak ifadeler (kan\u0131t y\u00fck\u00fcn\u00fc art\u0131r\u0131r)\nalways \u00d71 \u00b7 everyone \u00d71"
+ ],
+ [
+  "Transformation shows the AI meaning-shift flag",
+  true,
+  "Retorik\nRetorik D\u00f6n\u00fc\u015f\u00fcm Motoru\n\nAnlam korunur, \u00fcslup de\u011fi\u015fir. Ne de\u011fi\u015fti ve neden \u2014 tek tek a\u00e7\u0131klan\u0131r.\n\nK\u0131salt\nZarif\nDiplomatik\nEntelekt\u00fcel\nProfesyonel\nKararl\u0131\nEdeb\u00ee\nDo\u011fal\nResm\u00ee\n\u0130kna edici\n\u00d6l\u00e7\u00fcl\u00fc\nOtor"
+ ],
+ [
+  "Three alternatives are offered",
+  true,
+  "3"
+ ],
+ [
+  "Choosing an alternative creates a new version",
+  true,
+  "Option two text."
+ ],
+ [
+  "Undo and redo move between versions",
+  true,
+  ""
+ ],
+ [
+  "Studio session autosaves without pressing Save",
+  true,
+  "2"
+ ],
+ [
+  "Analyser highlights a verified device in the text",
+  true,
+  ""
+ ],
+ [
+  "\u2026and hides a quote the AI invented",
+  true,
+  ""
+ ],
+ [
+  "Rule-based anaphora detection runs alongside",
+  true,
+  ""
+ ],
+ [
+  "Argument check flags absolute wording and missing warrant",
+  true,
+  "Eksik temel par\u00e7alar: Ba\u011f, Kar\u015f\u0131 arg\u00fcmana cevap\n\u0130ddiada mutlak ifade var (always) \u2014 kan\u0131t y\u00fck\u00fcn\u00fc a\u011f\u0131rla\u015ft\u0131r\u0131r.\nKan\u0131tta say\u0131, kaynak ya da al\u0131nt\u0131 i\u015fareti g\u00f6r\u00fcnm\u00fcyor (sezgisel kontrol).\nKan\u0131t var ama ba\u011f yok: kan\u0131t\u0131n iddiay\u0131 nas\u0131l destekledi\u011fini a\u00e7\u0131kla."
+ ],
+ [
+  "Reordering parts changes the assembled paragraph",
+  true,
+  "Our team shipped more. Remote work always increases productivity."
+ ],
+ [
+  "Argument draft persists across navigation",
+  true,
+  ""
+ ],
+ [
+  "Replacement lists only suggestions found in the text",
+  true,
+  "2"
+ ],
+ [
+  "Accepted choice applied, rejected one left alone",
+  true,
+  "The plan is very goodstrong but the main thing is timing."
+ ],
+ [
+  "Apply writes the revised text back",
+  true,
+  "The plan is strong but the main thing is timing."
+ ],
+ [
+  "Speaking duration can be set to 30 s",
+  true,
+  ""
+ ],
+ [
+  "Leaving the screen stops the timer",
+  true,
+  ""
+ ],
+ [
+  "Expression: no runtime errors",
+  true,
+  "[]"
+ ],
+ [
+  "Lab filters scenarios by context",
+  true,
+  "4"
+ ],
+ [
+  "Rehearsal sends nothing to the AI without consent",
+  true,
+  "0"
+ ],
+ [
+  "\u2026and sends after explicit consent",
+  true,
+  ""
+ ],
+ [
+  "Hint appears outside the conversation",
+  true,
+  ""
+ ],
+ [
+  "Taking back the last line removes it and restores the text",
+  true,
+  ""
+ ],
+ [
+  "Transcript exports as Markdown",
+  true,
+  "verbum-prova-2026-11-28.md"
+ ],
+ [
+  "Detector marks a verified manipulative phrase",
+  true,
+  ""
+ ],
+ [
+  "\u2026drops an invented quote and shows risk + calm reply",
+  true,
+  "Metin\nY\u00fcksek risk\nHURRY! Only 2 left1 in stock. Everyone is buying it today only!!!\nme\u015fru / \u015feffaf\nmanip\u00fclatif\nbelirsiz\nBask\u0131 sinyalleri\nkural tabanl\u0131 \u00b7 AI de\u011fil\nAciliyet\ntoday only \u00b7 hurry\nK\u0131tl\u0131k\nonly\nSosyal kan\u0131t\neveryone\n\u00dcnlem yo\u011funlu\u011fu\n\u00d74\n\nBir kelimenin ge\u00e7mesi tek ba\u015f\u0131na manip\u00fclasyon demek de\u011fi"
+ ],
+ [
+  "Rule-based pressure signals are listed separately",
+  true,
+  ""
+ ],
+ [
+  "Applied: no runtime errors",
+  true,
+  "[]"
+ ],
+ [
+  "Lowndes parts are collapsible; one part open on the cover screen",
+  true,
+  "(1, 9)"
+ ],
+ [
+  "Closed parts are not rendered until opened",
+  true,
+  ""
+ ],
+ [
+  "Expand all renders every technique",
+  true,
+  "92"
+ ],
+ [
+  "Library renders incrementally",
+  true,
+  ""
+ ],
+ [
+  "Bookmark + bookmarked filter",
+  true,
+  ""
+ ],
+ [
+  "Library sorts by name (ignoring leading quotes)",
+  true,
+  "['Accentuate the Positive', 'Accidental Adulation', 'Always Wear a Whatzit', 'Anatomically Correct Empathizers', 'Are trimeth labs boosting your influence?']"
+ ],
+ [
+  "Lesson bookmark reflects stored state",
+  true,
+  ""
+ ],
+ [
+  "Related techniques default to a list with reasons on the cover screen",
+  true,
+  ""
+ ],
+ [
+  "Masterclass: no runtime errors",
+  true,
+  "[]"
+ ],
+ [
+  "Import opens the reader with a summary card (format, chunks)",
+  true,
+  "#/library/book/book_mx0tnzln9cx9nn"
+ ],
+ [
+  "Re-importing the same file asks first; cancel adds nothing",
+  true,
+  "(True, 1, 2)"
+ ],
+ [
+  "Shelf switches to list view",
+  true,
+  ""
+ ],
+ [
+  "Status filter shows only unread books (or an empty state)",
+  true,
+  "[]"
+ ],
+ [
+  "\u2026and the reading filter shows the just-opened book with its progress",
+  true,
+  "['Okunuyor \u00b7 0%', 'Okunuyor \u00b7 2%']"
+ ],
+ [
+  "Ask shows the passages to be sent and sends nothing yet",
+  true,
+  "(8, 0)"
+ ],
+ [
+  "\u2026and sends only after confirmation",
+  true,
+  ""
+ ],
+ [
+  "Reader focus mode hides the chrome; Back exits it and stays in the book",
+  true,
+  ""
+ ],
+ [
+  "Reading position restores to the same paragraph",
+  true,
+  "(30, 29)"
+ ],
+ [
+  "Marking a book finished shows on the shelf",
+  true,
+  ""
+ ],
+ [
+  "Favourite quote + favourites filter",
+  true,
+  "(3, 1)"
+ ],
+ [
+  "Editing a quote keeps it (no duplicate) and saves the change",
+  true,
+  ""
+ ],
+ [
+  "Note tags can be edited and filtered",
+  true,
+  ""
+ ],
+ [
+  "Knowledge: no runtime errors",
+  true,
+  "[]"
+ ],
+ [
+  "Mentor renders a Markdown table",
+  true,
+  ""
+ ],
+ [
+  "Answer depth is applied to the request",
+  true,
+  ""
+ ],
+ [
+  "A new conversation gets its own address",
+  true,
+  "#/mentor/lexicographer/mc_mx0toke154s8a4"
+ ],
+ [
+  "New chat starts empty",
+  true,
+  ""
+ ],
+ [
+  "Conversation list keeps both chats",
+  true,
+  "3"
+ ],
+ [
+  "Switching back restores the first chat",
+  true,
+  ""
+ ],
+ [
+  "Stop cancels a pending reply and offers retry",
+  true,
+  ""
+ ],
+ [
+  "A new question replaces the failed turn (no duplicate user line)",
+  true,
+  ""
+ ],
+ [
+  "An unparseable AI reply shows the \u201cinvalid response\u201d error class",
+  true,
+  "Sa\u011flay\u0131c\u0131dan beklenmeyen bi\u00e7imde bir yan\u0131t geldi. Tekrar dene; s\u00fcrerse ba\u015fka bir model se\u00e7."
+ ],
+ [
+  "Panel lists the word as removable context",
+  true,
+  ""
+ ],
+ [
+  "A removed context item is not sent",
+  true,
+  "(1, '{\"model\":\"claude-haiku-5-5\",\"max_tokens\":1600,\"system\":\"You are VERBUM\\'s AI Mentor (side panel) in LEXICOGRAPHER MODE: Detailed dictionary-style analysis of wor')"
+ ],
+ [
+  "AI: no runtime errors",
+  true,
+  "[]"
+ ],
+ [
+  "Card browser renders incrementally (bounded DOM)",
+  true,
+  "(60, 564)"
+ ],
+ [
+  "Show more appends the next batch",
+  true,
+  ""
+ ],
+ [
+  "Deck + search filters",
+  true,
+  "11"
+ ],
+ [
+  "Bulk suspend marks the selected cards and leaves the review log untouched",
+  true,
+  "(11, 147, 147)"
+ ],
+ [
+  "Suspended cards are left out of the due queue",
+  true,
+  ""
+ ],
+ [
+  "Editing a card keeps its FSRS state",
+  true,
+  ""
+ ],
+ [
+  "Two-way template previews two cards",
+  true,
+  ""
+ ],
+ [
+  "\u2026and saves both",
+  true,
+  "(1532, 1534)"
+ ],
+ [
+  "Saving a duplicate front asks first",
+  true,
+  ""
+ ],
+ [
+  "Cloze preview hides the marked part",
+  true,
+  ""
+ ],
+ [
+  "Analytics period can be changed",
+  true,
+  ""
+ ],
+ [
+  "Metrics with too few reviews say so instead of showing a number",
+  true,
+  ""
+ ],
+ [
+  "Memory: no runtime errors",
+  true,
+  "[]"
+ ],
+ [
+  "Settings search narrows to matching sections",
+  true,
+  "['set-data']"
+ ],
+ [
+  "\u2026accent-insensitively (\u201ckisayol\u201d \u2192 K\u0131sayollar)",
+  true,
+  "['set-shortcuts']"
+ ],
+ [
+  "\u2026and says when nothing matches",
+  true,
+  ""
+ ],
+ [
+  "Offline chip appears when the connection drops",
+  true,
+  ""
+ ],
+ [
+  "\u2026and disappears when it returns",
+  true,
+  ""
+ ],
+ [
+  "Vocabulary-ladder backfill ran once at idle and recorded itself",
+  true,
+  "{'k': 'migr:recall-v1', 'v': {'at': '2026-11-28T19:48:35.820Z', 'cards': 22}}"
+ ],
+ [
+  "Ladder shows numbers (not placeholders)",
+  true,
+  "['24', '22', '0', '0', '0']"
+ ],
+ [
+  "System: no runtime errors",
+  true,
+  "[]"
+ ]
+]

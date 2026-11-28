@@ -1,0 +1,77 @@
+[
+ [
+  "v0.1 seeded",
+  true,
+  "(12, 30)"
+ ],
+ [
+  "v0.2.1 keeps all cards and reviews",
+  true,
+  ""
+ ],
+ [
+  "v0.2.1 encrypted the v0.1 plaintext key",
+  true,
+  ""
+ ],
+ [
+  "v0.3.1 keeps data and records a new review",
+  true,
+  "(12, 31)"
+ ],
+ [
+  "v0.4 opens the same database version (no schema reset)",
+  true,
+  "(2, 2)"
+ ],
+ [
+  "v0.4 keeps every card, review, note and book",
+  true,
+  ""
+ ],
+ [
+  "FSRS state is byte-identical after the v0.4 migrations",
+  true,
+  "[]"
+ ],
+ [
+  "Review log is unchanged",
+  true,
+  ""
+ ],
+ [
+  "Ladder backfill only added recall flags to cards with a successful review",
+  true,
+  "10"
+ ],
+ [
+  "Migration marker written once",
+  true,
+  ""
+ ],
+ [
+  "Pre-upgrade snapshot exists",
+  true,
+  "['backup:0.2.0', 'backup:0.3.1', 'backup:0.4.0']"
+ ],
+ [
+  "User settings survive (theme mapped sepia\u2192paper\u2192ivory as documented, language, daily minutes)",
+  true,
+  "{'theme': 'ivory', 'lang': 'tr', 'dailyMinutes': 30}"
+ ],
+ [
+  "Due queue works on migrated cards",
+  true,
+  ""
+ ],
+ [
+  "Migrated quote is visible",
+  true,
+  ""
+ ],
+ [
+  "No runtime errors across the chain (v0.4)",
+  true,
+  "[]"
+ ]
+]

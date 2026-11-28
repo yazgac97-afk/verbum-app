@@ -1,5 +1,7 @@
-import { html, $ } from '../core/util.js';
-import { L } from '../core/state.js';
+import { html, raw, $, esc } from '../core/util.js';
+import { aiJSON, aiReady } from '../ai/client.js';
+import { configureAI } from './shared.js';
+import { L, toast } from '../core/state.js';
 import { icon, srcBadge } from '../ui/components.js';
 import { PERSUASION_TOPICS } from '../data/curriculum.js';
 import { YES } from '../data/masterclass-yes.js';
@@ -30,10 +32,53 @@ function topic(el, id) {
   $('#go', el).onclick = () => { const o = $('#o', el); o.style.display = ''; runAI(o, { system: 'You are VERBUM\'s Persuasion Coach: research-literate, ethical, sceptical of pop psychology.', prompt: `Teach "${t[2]}". Structure: mechanism; what the evidence supports, classified as STRONG / CONTEXT-DEPENDENT / CONTESTED / POPULAR BUT WEAK (be honest about replication problems where you know of them, and say when you are unsure); ethical use; how it is abused (manipulation signs); one practical exercise. ${chs.length ? 'The user\'s book Yes! covers it in chapters ' + chs.map((c) => c.n).join(', ') + ' — refer to them by number only; do not invent their content.' : ''}` }); };
 }
 
+// Deterministic pressure signals — counted, not judged.
+const PRESSURE = {
+  urgency: ['hemen', 'acele', 'son gün', 'son şans', 'bugün', 'şimdi', 'derhal', 'süre doluyor', 'kaçırma', 'now', 'today only', 'last chance', 'hurry', 'urgent', 'immediately', 'expires', 'deadline', 'don’t miss', "don't miss", 'act now'],
+  scarcity: ['sınırlı', 'son ', 'tükeniyor', 'kalmadı', 'yalnızca', 'sadece', 'özel', 'limited', 'only', 'exclusive', 'few left', 'selling out', 'while supplies'],
+  social: ['herkes', 'binlerce', 'çoğu kişi', 'en çok satan', 'everyone', 'thousands', 'most people', 'best-selling', 'bestselling', 'join'],
+  authority: ['uzman', 'doktor', 'bilim', 'onaylı', 'resmi', 'expert', 'doctor', 'scientist', 'certified', 'official', 'approved'],
+};
+function pressureSignals(text) {
+  const low = ' ' + text.toLocaleLowerCase('tr-TR') + ' ', out = [];
+  const names = { urgency: L('Aciliyet', 'Urgency'), scarcity: L('Kıtlık', 'Scarcity'), social: L('Sosyal kanıt', 'Social proof'), authority: L('Otorite', 'Authority') };
+  for (const [k, terms] of Object.entries(PRESSURE)) { const hit = terms.filter((t) => low.includes(t)); if (hit.length) out.push([names[k], hit]); }
+  const caps = (text.match(/\b[A-ZÇĞİÖŞÜ]{4,}\b/g) || []).length, bangs = (text.match(/!/g) || []).length;
+  if (caps >= 2) out.push([L('Büyük harfle vurgu', 'All-caps emphasis'), [`×${caps}`]]);
+  if (bangs >= 3) out.push([L('Ünlem yoğunluğu', 'Exclamation density'), [`×${bangs}`]]);
+  return out;
+}
 function manip(el) {
+  globalThis.verbumCrumb?.(L('Manipülasyon dedektörü', 'Manipulation detector'));
   el.innerHTML = String(html`<a class="btn ghost small" href="#/persuasion">${icon('back')}${L('İkna', 'Persuasion')}</a>
-    <div class="hero"><h1>${L('Manipülasyon dedektörü', 'Manipulation detector')}</h1></div>
-    <div class="card"><textarea class="input" id="t" style="min-height:150px" placeholder="${L('Bir satış mesajı, e-posta, reklam ya da konuşma metni…', 'A sales message, email, ad or conversation…')}"></textarea><button class="btn primary" id="go" style="margin-top:10px">${L('Analiz et', 'Analyse')}</button></div>
-    <div class="card" id="o" style="margin-top:12px;display:none"></div>`);
-  $('#go', el).onclick = () => { const v = $('#t', el).value.trim(); if (!v) return; const o = $('#o', el); o.style.display = ''; runAI(o, { system: 'You are VERBUM\'s Persuasion Coach, defensive mode.', prompt: `Analyse this text for influence techniques. For each: quote the phrase, name the technique, say whether its use here is transparent/legitimate or manipulative (false scarcity, fake social proof, guilt, foot-in-the-door pressure, misleading anchor, etc.), and how to respond. End with an overall risk rating and a calm reply the reader could send.\n\n${v}` }); };
+    <div class="hero" style="margin:var(--s-4) 0 var(--s-6)"><h1>${L('Manipülasyon dedektörü', 'Manipulation detector')}</h1><p class="lede">${L('Bir satış mesajı, e-posta ya da teklif yapıştır. Etki teknikleri metnin içinde işaretlenir; her biri meşru mu, manipülatif mi, belirsiz mi diye ayrılır.', 'Paste a sales message, email or offer. Influence techniques are marked in place, each classed as legitimate, manipulative or unclear.')}</p></div>
+    <div class="card"><textarea class="input" id="t" data-draft="manip" style="min-height:150px" placeholder="${L('Bir satış mesajı, e-posta, reklam ya da konuşma metni…', 'A sales message, email, ad or conversation…')}"></textarea>
+      <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn primary" id="go">${icon('scan')}${L('Analiz et', 'Analyse')}</button><span class="tiny muted">${L('Alıntılar metinde birebir doğrulanır.', 'Quotes are verified verbatim against the text.')}</span></div></div>
+    <div id="o" style="margin-top:var(--s-4)"></div>`);
+  $('#go', el).onclick = async () => {
+    const v = $('#t', el).value.trim(), o = $('#o', el); if (!v) { toast(L('Önce bir metin yapıştır.', 'Paste a text first.'), 'warn'); return; }
+    const sig = pressureSignals(v);
+    const sigBox = sig.length ? html`<div class="card"><div class="row between"><span class="eyebrow">${L('Baskı sinyalleri', 'Pressure signals')}</span><span class="tiny muted">${L('kural tabanlı · AI değil', 'rule-based · not AI')}</span></div><ul class="diag-list" style="margin-top:8px">${sig.map(([n, h]) => html`<li class="warn"><span>${n}</span><span class="tiny muted">${h.slice(0, 6).join(' · ')}</span></li>`)}</ul><p class="tiny muted" style="margin:8px 0 0">${L('Bir kelimenin geçmesi tek başına manipülasyon demek değildir.', 'A word appearing is not manipulation by itself.')}</p></div>` : '';
+    if (!(await aiReady())) { o.innerHTML = String(html`${configureAI()}${sigBox}`); return; }
+    o.innerHTML = String(html`<div class="card"><span class="spinner"></span> ${L('Analiz ediliyor…', 'Analysing…')}</div>`);
+    let r;
+    try {
+      r = await aiJSON({ feature: 'manipulation', maxTokens: 1800, system: 'You are VERBUM\'s Persuasion Coach in defensive mode: fair, precise, never alarmist. Persuasion is not manipulation; distinguish them.',
+        prompt: `Analyse the text for influence techniques. Return JSON: {"items": [{"quote": exact contiguous substring copied character-for-character from the text, "technique": name (e.g. false scarcity, fake social proof, guilt, foot-in-the-door, misleading anchor, authority, reciprocity), "use": "legitimate" | "manipulative" | "unclear", "why": one sentence, "response": one sentence on how to respond}], "risk": "low" | "medium" | "high", "summary": two sentences, "reply": a calm reply the reader could send}. Max 10 items. Write why/response/summary/reply in ${L('Turkish', 'English')}. Do not invent quotes.\n\nTEXT:\n${v}` });
+    } catch (e) { o.innerHTML = String(html`<div class="notice bad">${e.message || e}</div>${sigBox}`); return; }
+    const items = Array.isArray(r?.items) ? r.items : [], low = v.toLocaleLowerCase('tr-TR'), found = []; let dropped = 0;
+    for (const it of items) { const q = String(it?.quote || '').trim(); let i = q ? v.indexOf(q) : -1; if (i < 0 && q) i = low.indexOf(q.toLocaleLowerCase('tr-TR')); if (i < 0) { dropped++; continue; } found.push({ start: i, end: i + q.length, tech: String(it.technique || '?'), use: ['legitimate', 'manipulative', 'unclear'].includes(it.use) ? it.use : 'unclear', why: String(it.why || ''), resp: String(it.response || '') }); }
+    const marks = []; let last = -1; [...found].sort((a, b) => a.start - b.start).forEach((f) => { if (f.start >= last) { marks.push(f); last = f.end; } });
+    let pos = 0, body = ''; marks.forEach((m) => { body += esc(v.slice(pos, m.start)) + `<mark class="mp-mark u-${m.use}" title="${esc(m.tech)}">${esc(v.slice(m.start, m.end))}<sup>${found.indexOf(m) + 1}</sup></mark>`; pos = m.end; }); body += esc(v.slice(pos));
+    const USE = { legitimate: L('meşru / şeffaf', 'legitimate / transparent'), manipulative: L('manipülatif', 'manipulative'), unclear: L('belirsiz', 'unclear') };
+    const risk = ['low', 'medium', 'high'].includes(r?.risk) ? r.risk : null, RISK = { low: L('Düşük risk', 'Low risk'), medium: L('Orta risk', 'Medium risk'), high: L('Yüksek risk', 'High risk') };
+    o.innerHTML = String(html`<div class="grid g2 an-grid"><div class="stack" style="gap:var(--s-3)"><div class="card"><div class="row between"><span class="eyebrow">${L('Metin', 'Text')}</span>${risk ? html`<span class="risk r-${risk}">${RISK[risk]}</span>` : ''}</div><div class="an-text">${raw(body.replace(/\n/g, '<br>'))}</div>
+        <div class="row tiny" style="gap:12px;margin-top:10px;flex-wrap:wrap">${Object.entries(USE).map(([k, t]) => html`<span><i class="dot u-${k}"></i>${t}</span>`)}</div></div>${sigBox}</div>
+      <div class="stack" style="gap:var(--s-3)"><div class="card"><div class="row between"><span class="eyebrow">${L('Teknikler', 'Techniques')}</span>${srcBadge('AI')}</div>
+        ${r?.summary ? html`<p class="small" style="margin:8px 0">${r.summary}</p>` : ''}
+        ${found.length ? html`<ol class="an-list">${found.map((f) => html`<li><div><strong>${f.tech}</strong> <span class="chip u-${f.use}">${USE[f.use]}</span></div><div class="small serif">“${v.slice(f.start, f.end)}”</div>${f.why ? html`<div class="small ink2">${f.why}</div>` : ''}${f.resp ? html`<div class="small"><span class="muted">${L('Yanıt:', 'Response:')}</span> ${f.resp}</div>` : ''}</li>`)}</ol>` : html`<p class="small muted">${L('Doğrulanabilir bir etki tekniği bulunamadı.', 'No verifiable influence technique was found.')}</p>`}
+        ${dropped ? html`<p class="tiny muted">${L(`${dropped} bulgu, alıntısı metinde bulunamadığı için gösterilmedi.`, `${dropped} finding(s) hidden: quote not found in the text.`)}</p>` : ''}</div>
+        ${r?.reply ? html`<div class="card"><div class="row between"><span class="eyebrow">${L('Sakin bir yanıt taslağı', 'A calm reply draft')}</span><button class="icon-btn" id="mpCopy" aria-label="${L('Kopyala', 'Copy')}">${icon('copy')}</button></div><p class="serif" style="margin:8px 0 0" id="mpReply">${r.reply}</p></div>` : ''}</div></div>`);
+    $('#mpCopy', o) && ($('#mpCopy', o).onclick = async () => { try { await navigator.clipboard.writeText($('#mpReply', o).textContent); toast(L('Kopyalandı.', 'Copied.'), 'ok', 1200); } catch { toast(L('Pano erişimi yok.', 'Clipboard not available.'), 'bad'); } });
+  };
 }

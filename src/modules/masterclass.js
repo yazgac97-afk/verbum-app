@@ -7,7 +7,7 @@ import { LOWNDES, LOWNDES_PARTS, LOWNDES_BOOK } from '../data/masterclass-lownde
 import { YES, YES_FAMILIES, YES_BOOK } from '../data/masterclass-yes.js';
 import { findPassage, listBooks } from '../books/library.js';
 import { addCard, learnState, STATE_LABEL } from '../srs/srs.js';
-import { db } from '../core/db.js';
+import { db, kvGet, kvSet } from '../core/db.js';
 import { runAI } from './shared.js';
 import { roleplay, MODES } from './roleplay.js';
 
@@ -50,6 +50,10 @@ async function masteryMap() {
   cards.forEach((c) => { if (String(c.ref).startsWith('tech:')) m[c.ref.slice(5)] = learnState(c); });
   return m;
 }
+// Bookmarks are stored as technique keys (L12, Y7) in kv.
+const getMarks = async () => new Set(await kvGet('mc:bookmarks', []));
+async function toggleMark(key) { const m = await getMarks(); m.has(key) ? m.delete(key) : m.add(key); await kvSet('mc:bookmarks', [...m]); return m.has(key); }
+const isPhone = () => matchMedia('(max-width: 599px)').matches;
 const stateBadge = (st) => (st ? html`<span class="badge ${st === 'MASTERED' ? 'ok' : st === 'NEEDS_REINFORCEMENT' ? 'warn' : 'plain'}">${L(...STATE_LABEL[st])}</span>` : '');
 
 export async function render(el, params) {
@@ -90,36 +94,58 @@ async function pathView(el, book, anchor) {
   setContext({ label: 'Masterclass · ' + (book === 'lowndes' ? 'Lowndes' : 'Yes!') });
   const item = (t) => html`<a class="card hover" href="#/masterclass/${book}/${t.n}"><div class="row between"><span class="tech-num">${t.n}</span>${stateBadge(mm[t.id])}</div><h4 style="margin-top:6px">${t.name}</h4><div class="tiny muted">${t.sub}</div><p class="small ink2 clamp2" style="margin:6px 0 0">${t.summary()}</p></a>`;
   const list = TECH.filter((t) => t.book === book);
+  const groups = book === 'lowndes'
+    ? LOWNDES_PARTS.map((p) => ({ id: 'part-' + p.n, title: `${L('Bölüm', 'Part')} ${p.n} · ${L(p.tr, p.en)}`, range: `#${p.from}–${p.to}`, items: list.filter((t) => t.group === 'P' + p.n) }))
+    : Object.entries(YES_FAMILIES).map(([k, [tr, en]]) => ({ id: 'fam-' + k, title: L(tr, en), range: '', items: list.filter((t) => t.group === k) })).filter((g) => g.items.length);
+  const firstOpen = Math.max(0, groups.findIndex((g) => g.items.some((t) => mm[t.id] !== 'MASTERED')));
   el.innerHTML = String(html`<a class="btn ghost small" href="#/masterclass">${icon('back')}Masterclass</a>
     <div class="hero" style="margin-top:var(--s-4)"><div class="eyebrow">${book === 'lowndes' ? L('A · İletişim yolu', 'A · Communication path') : L('B · İkna yolu', 'B · Persuasion path')}</div>
       <h1>${book === 'lowndes' ? L('Lowndes İletişim Akademisi', 'Lowndes Communication Academy') : L('Yes! İkna Akademisi', 'Yes! Persuasion Academy')}</h1>
       <p class="muted">${book === 'lowndes' ? html`${LOWNDES_BOOK.author}, <em>${LOWNDES_BOOK.title}: ${LOWNDES_BOOK.subtitle}</em>` : html`${YES_BOOK.authors}, <em>${YES_BOOK.title} ${YES_BOOK.subtitle}</em> (${YES_BOOK.publisher}, ${YES_BOOK.year})`}</p>
       <div class="row" style="gap:8px"><button class="btn" id="allCards">${icon('bookmark')}${book === 'lowndes' ? L('92 tekniğin hepsini kartlara ekle', 'Add all 92 techniques to cards') : L('50 ilkenin hepsini kartlara ekle', 'Add all 50 principles to cards')}</button><a class="btn ghost" href="#/gym/play/mixed/${book}">${icon('dumbbell')}${L('Bu yolu sına', 'Test this path')}</a></div>
       ${book === 'yes' ? html`<p class="tiny muted">${L('Aile gruplaması Verbum’un sınıflandırmasıdır (kitapta böyle bir gruplama yok).', 'The family grouping is Verbum’s classification (the book does not group chapters this way).')}</p>` : ''}</div>
-    ${book === 'lowndes' ? LOWNDES_PARTS.map((p) => html`<div class="section-title" id="part-${p.n}"><h3>${L('Bölüm', 'Part')} ${p.n} · ${L(p.tr, p.en)}</h3><span class="tiny muted">#${p.from}–${p.to}</span></div><div class="grid gauto">${list.filter((t) => t.group === 'P' + p.n).map(item)}</div>`)
-      : Object.entries(YES_FAMILIES).map(([k, [tr, en]]) => { const l2 = list.filter((t) => t.group === k); return l2.length ? html`<div class="section-title" id="fam-${k}"><h3>${L(tr, en)}</h3><span class="tiny muted">${l2.length}</span></div><div class="grid gauto">${l2.map(item)}</div>` : ''; })}`);
+    <div class="row" style="gap:6px;margin-bottom:var(--s-4)"><button class="btn sm ghost" id="openAll">${icon('chevdown')}${L('Tümünü aç', 'Expand all')}</button><button class="btn sm ghost" id="closeAll">${icon('chevron')}${L('Tümünü kapat', 'Collapse all')}</button></div>
+    ${groups.map((g, gi) => { const done = g.items.filter((t) => mm[t.id] === 'MASTERED').length, inCards = g.items.filter((t) => mm[t.id]).length; const open = !isPhone() || g.id === anchor || (!anchor && gi === firstOpen); return html`<details class="mc-part" id="${g.id}" data-g="${gi}" ${open ? 'open' : ''}><summary><span class="mc-part-t"><strong>${g.title}</strong><span class="tiny muted">${g.range}</span></span><span class="mc-part-p"><span class="tiny muted">${inCards}/${g.items.length} ${L('kartta', 'in cards')} · ${done} ${L('ustalaşıldı', 'mastered')}</span>${progressBar(g.items.length ? done / g.items.length : 0)}</span></summary><div class="grid gauto mc-part-body"></div></details>`; })}`);
+  // Parts render their cards only when opened (≈140 cards would otherwise build up front).
+  const fill = (d) => { const body = d.querySelector('.mc-part-body'); if (d.open && !body.childElementCount) body.innerHTML = String(html`${groups[Number(d.dataset.g)].items.map(item)}`); };
+  el.querySelectorAll('.mc-part').forEach((d) => { fill(d); d.addEventListener('toggle', () => fill(d)); });
+  $('#openAll', el).onclick = () => el.querySelectorAll('.mc-part').forEach((d) => (d.open = true));
+  $('#closeAll', el).onclick = () => el.querySelectorAll('.mc-part').forEach((d) => (d.open = false));
   $('#allCards', el).onclick = async () => { let n = 0; for (const t of list) { const r = await addCard(book === 'lowndes' ? techCard(t.src) : yesCard(t.src)); if (!r.duplicate) n++; } toast(L(`${n} kart eklendi.`, `${n} cards added.`), 'ok'); document.dispatchEvent(new Event('verbum:cards-changed')); };
   if (anchor) setTimeout(() => el.querySelector('#' + CSS.escape(anchor))?.scrollIntoView(), 60);
 }
 
 async function techLibrary(el, filter) {
   const mm = await masteryMap();
+  let marks = await getMarks(), sort = sessionStorage.getItem('vmcsort') || 'book', shown = 36;
   setContext({ label: L('Teknik kütüphanesi', 'Technique library') });
   globalThis.verbumCrumb?.(L('Teknik kütüphanesi', 'Technique library'));
-  const FILTERS = [['', L('Tümü', 'All')], ['lowndes', 'Lowndes'], ['yes', 'Yes!'], ['cards', L('Kartta', 'In cards')], ['mastered', L('Ustalaşılan', 'Mastered')], ['weak', L('Pekiştirme', 'Reinforce')], ['new', L('Başlanmamış', 'Not started')]];
+  const FILTERS = [['', L('Tümü', 'All')], ['lowndes', 'Lowndes'], ['yes', 'Yes!'], ['cards', L('Kartta', 'In cards')], ['mastered', L('Ustalaşılan', 'Mastered')], ['weak', L('Pekiştirme', 'Reinforce')], ['new', L('Başlanmamış', 'Not started')], ['marked', L('Yer imli', 'Bookmarked')]];
+  const SORTS = [['book', L('Kitap sırası', 'Book order')], ['name', L('Ada göre (A–Z)', 'By name (A–Z)')], ['state', L('Önce pekiştirilecekler', 'Needs work first')]];
+  const RANK = { NEEDS_REINFORCEMENT: 0, LEARNING: 1, NEW: 2, REVIEWING: 3, MASTERED: 4 };
   el.innerHTML = String(html`<a class="btn ghost small" href="#/masterclass">${icon('back')}Masterclass</a>
     <div class="hero" style="margin-top:var(--s-4)"><h1>${L('Birleşik teknik kütüphanesi', 'Unified technique library')}</h1><p class="lede">${L('92 iletişim tekniği ve 50 ikna ilkesi tek yerde; ustalık durumuna göre filtrele.', '92 communication techniques and 50 persuasion principles in one place; filter by mastery.')}</p></div>
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:var(--s-5)"><div class="search-field" style="flex:1;min-width:220px">${icon('search')}<input class="input" id="tq" data-search placeholder="${L('Teknik ara…', 'Search techniques…')}"></div>
+      <select class="input" id="tsort" aria-label="${L('Sıralama', 'Sort')}" style="width:auto">${SORTS.map(([k, t]) => html`<option value="${k}" ${sort === k ? 'selected' : ''}>${t}</option>`)}</select>
       <div class="chips">${FILTERS.map(([k, t]) => html`<button class="chip ${filter === k ? 'on' : ''}" data-f="${k}" aria-pressed="${filter === k}">${t}</button>`)}</div></div>
-    <div class="grid gauto" id="tl"></div>`);
+    <div class="tiny muted" id="tcount" style="margin-bottom:8px"></div>
+    <div class="grid gauto" id="tl"></div><div id="tmore" style="text-align:center;margin-top:var(--s-4)"></div>`);
   let f = filter;
   const draw = () => {
     const q = foldKey($('#tq', el).value.trim());
-    const list = TECH.filter((t) => (!f || (f === 'lowndes' || f === 'yes' ? t.book === f : f === 'cards' ? mm[t.id] : f === 'mastered' ? mm[t.id] === 'MASTERED' : f === 'weak' ? mm[t.id] === 'NEEDS_REINFORCEMENT' : !mm[t.id])) && (!q || foldKey(t.name + ' ' + t.summary()).includes(q)));
-    $('#tl', el).innerHTML = list.length ? String(html`${list.map((t) => html`<a class="card hover" href="#/masterclass/${t.book}/${t.n}"><div class="row between"><span class="eyebrow">${t.book === 'lowndes' ? 'Lowndes #' + t.n : 'Yes! ' + t.n}</span>${stateBadge(mm[t.id])}</div><h4 style="margin-top:6px">${t.name}</h4><p class="small ink2 clamp2" style="margin:4px 0 0">${t.summary()}</p></a>`)}`) : String(html`<div class="empty"><p>${L('Eşleşen teknik yok.', 'No matching techniques.')}</p></div>`);
+    const list = TECH.filter((t) => (!f || (f === 'lowndes' || f === 'yes' ? t.book === f : f === 'cards' ? mm[t.id] : f === 'mastered' ? mm[t.id] === 'MASTERED' : f === 'weak' ? mm[t.id] === 'NEEDS_REINFORCEMENT' : f === 'marked' ? marks.has(t.key) : !mm[t.id])) && (!q || foldKey(t.name + ' ' + t.summary()).includes(q)));
+    if (sort === 'name') { const k = (x) => x.name.replace(/^[^\p{L}\p{N}]+/u, ''); list.sort((a, b) => k(a).localeCompare(k(b), state.settings.lang === 'tr' ? 'tr' : 'en', { sensitivity: 'base' })); }
+    else if (sort === 'state') list.sort((a, b) => (RANK[mm[a.id]] ?? 2) - (RANK[mm[b.id]] ?? 2));
+    $('#tcount', el).textContent = L(`${list.length} sonuç`, `${list.length} results`);
+    const vis = list.slice(0, shown);
+    $('#tl', el).innerHTML = list.length ? String(html`${vis.map((t) => html`<div class="card hover tech-card"><a class="tech-link" href="#/masterclass/${t.book}/${t.n}"><div class="row between"><span class="eyebrow">${t.book === 'lowndes' ? 'Lowndes #' + t.n : 'Yes! ' + t.n}</span>${stateBadge(mm[t.id])}</div><h4 style="margin-top:6px">${t.name}</h4><p class="small ink2 clamp2" style="margin:4px 0 0">${t.summary()}</p></a><button class="icon-btn sm mark ${marks.has(t.key) ? 'on' : ''}" data-mark="${t.key}" aria-pressed="${marks.has(t.key)}" aria-label="${L('Yer imi', 'Bookmark')}: ${t.name}" title="${L('Yer imi', 'Bookmark')}">${icon('bookmark')}</button></div>`)}`) : String(html`<div class="empty" style="grid-column:1/-1"><p>${f === 'marked' ? L('Henüz yer imi yok. Bir kartın köşesindeki işarete dokun.', 'No bookmarks yet. Tap the marker on a card.') : L('Bu filtreyle eşleşen teknik yok.', 'No technique matches this filter.')}</p></div>`);
+    $('#tmore', el).innerHTML = list.length > shown ? String(html`<button class="btn" id="tmoreBtn">${L(`Daha fazla göster (${list.length - shown})`, `Show more (${list.length - shown})`)}</button>`) : '';
+    $('#tmoreBtn', el) && ($('#tmoreBtn', el).onclick = () => { shown += 48; draw(); });
+    el.querySelectorAll('[data-mark]').forEach((b) => (b.onclick = async () => { const on = await toggleMark(b.dataset.mark); marks = await getMarks(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); if (f === 'marked') draw(); }));
   };
-  $('#tq', el).oninput = draw;
-  el.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { f = b.dataset.f; el.querySelectorAll('[data-f]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); draw(); }));
+  $('#tq', el).oninput = () => { shown = 36; draw(); };
+  $('#tsort', el).onchange = (e) => { sort = e.target.value; sessionStorage.setItem('vmcsort', sort); draw(); };
+  el.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { f = b.dataset.f; shown = 36; el.querySelectorAll('[data-f]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); draw(); }));
   draw();
 }
 
@@ -140,7 +166,10 @@ function relGraph(t) {
     ${sp.map((p) => `<a href="#/masterclass/lab/${p.s.id}"><g><rect class="hit" x="${p.x - 58}" y="${p.y - 30}" width="116" height="60"/><rect x="${p.x - 54}" y="${p.y - 15}" width="108" height="30" rx="15" style="fill:var(--surface-2);stroke:var(--accent-line)"/><text x="${p.x}" y="${p.y + 4}" text-anchor="middle">${esc(L(p.s.tr, p.s.en).slice(0, 18) + (L(p.s.tr, p.s.en).length > 18 ? '…' : ''))}</text></g></a>`).join('')}
     ${rp.map((q) => `<a href="#/masterclass/${q.r.t.book}/${q.r.t.n}"><g><rect class="hit" x="${q.x - 50}" y="${q.y - 22}" width="100" height="60"/><circle class="dot" cx="${q.x}" cy="${q.y}" r="6"/><text x="${q.x}" y="${q.y + 20}" text-anchor="middle">${esc((q.r.t.book === 'lowndes' ? '#' + q.r.t.n + ' ' : 'Y' + q.r.t.n + ' ') + (q.r.t.name.length > 22 ? q.r.t.name.slice(0, 21) + '…' : q.r.t.name))}</text></g></a>`).join('')}
   </svg>`;
-  return html`${raw(svg)}<div class="chips" style="margin-top:10px">${R.map((x) => html`<a class="chip" href="#/masterclass/${x.t.book}/${x.t.n}">${x.t.book === 'lowndes' ? '#' + x.t.n : 'Yes! ' + x.t.n} ${x.t.name} <span class="tiny muted">×${x.n}</span></a>`)}</div>`;
+  const why = (k) => scen.filter((s) => keysOf(s).includes(k)).map((s) => L(s.tr, s.en));
+  const listView = html`<ul class="rel-list">${rel.slice(0, 12).map((x) => html`<li><a href="#/masterclass/${x.t.book}/${x.t.n}"><strong>${x.t.book === 'lowndes' ? '#' + x.t.n : 'Yes! ' + x.t.n}</strong> ${x.t.name}</a><div class="tiny muted">${L('Birlikte geçtiği senaryolar', 'Paired in scenarios')}: ${why(x.t.key).join(' · ')}</div></li>`)}</ul>`;
+  return html`<div class="seg rel-mode" role="radiogroup" aria-label="${L('Görünüm', 'View')}" style="margin-bottom:10px"><button role="radio" data-rm="list">${icon('rows')}${L('Liste', 'List')}</button><button role="radio" data-rm="graph">${icon('tree')}${L('Grafik', 'Graph')}</button></div>
+    <div class="rel-graph">${raw(svg)}</div><div class="rel-listbox">${listView}</div>`;
 }
 
 async function lesson(el, key) {
@@ -158,7 +187,7 @@ async function lesson(el, key) {
   el.innerHTML = String(html`<div class="row between"><a class="btn ghost small" href="#/masterclass/${t.book}">${icon('back')}${isL ? 'Lowndes' : 'Yes!'}</a><div class="row" style="gap:6px">${prev ? html`<a class="btn small" href="#/masterclass/${t.book}/${prev.n}">← ${prev.n}</a>` : ''}${next ? html`<a class="btn small" href="#/masterclass/${t.book}/${next.n}">${next.n} →</a>` : ''}</div></div>
     <div class="hero" style="margin:var(--s-5) 0 var(--s-8)"><div class="eyebrow">${isL ? html`${L('Bölüm', 'Part')} ${part.n} · ${L(part.tr, part.en)}` : L(...YES_FAMILIES[src.family])}</div>
       <div class="row" style="align-items:baseline;gap:14px;margin-top:6px"><span class="tech-num">${isL ? '#' : ''}${t.n}</span><h1 style="margin:0">${t.name}</h1></div>
-      <div class="row" style="gap:8px;margin-top:8px"><span class="small muted">${t.ref}</span>${stateBadge(st)}</div></div>
+      <div class="row" style="gap:8px;margin-top:8px"><span class="small muted">${t.ref}</span>${stateBadge(st)}<button class="icon-btn sm mark" id="lessonMark" aria-pressed="false" aria-label="${L('Yer imi', 'Bookmark')}" title="${L('Yer imi', 'Bookmark')}">${icon('bookmark')}</button></div></div>
     <div class="lesson"><nav class="lesson-toc" aria-label="${L('Ders bölümleri', 'Lesson sections')}">${SECTIONS.map(([k, n], j) => html`<a href="#ls-${k}" data-toc="${k}" class="${j === 0 ? 'on' : ''}">${n}</a>`)}<a href="#ls-source">${L('Kitabındaki pasaj', 'Passage in your book')}</a></nav>
     <div>
       <section id="ls-technique"><div class="eyebrow">${L('Teknik', 'Technique')} ${srcBadge('B', L('Kitaptan özet, Verbum’un kelimeleriyle', 'Summary of the book in Verbum’s words'))}</div><p class="def">${isL ? L(src.tr, src.en) : L(src.useTr, src.useEn)}</p><p class="small muted">${isL ? L(src.en, src.tr) : L(src.useEn, src.useTr)}</p></section>
@@ -174,6 +203,11 @@ async function lesson(el, key) {
       <section id="ls-source"><div class="eyebrow">${L('Kitabındaki pasaj', 'Passage in your book')}</div><div id="pass"></div></section>
     </div></div>`);
   passageBox($('#pass', el), t.book, t.n);
+  const relMode = (m) => { const g = el.querySelector('.rel-graph'), lb = el.querySelector('.rel-listbox'); if (!g) return; g.hidden = m !== 'graph'; lb.hidden = m !== 'list'; el.querySelectorAll('[data-rm]').forEach((b) => { b.classList.toggle('on', b.dataset.rm === m); b.setAttribute('aria-checked', String(b.dataset.rm === m)); }); };
+  el.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = () => relMode(b.dataset.rm)));
+  relMode(isPhone() ? 'list' : 'graph');
+  const markBtn = $('#lessonMark', el); const marksNow = await getMarks();
+  if (markBtn) { const set = (on) => { markBtn.classList.toggle('on', on); markBtn.setAttribute('aria-pressed', String(on)); }; set(marksNow.has(t.key)); markBtn.onclick = async () => set(await toggleMark(t.key)); }
   $('#card', el).onclick = async () => { await addCard(isL ? techCard(src) : yesCard(src)); toast(L('Kart eklendi.', 'Card added.'), 'ok'); document.dispatchEvent(new Event('verbum:cards-changed')); globalThis.verbumRefresh(); };
   const sys = isL ? 'You are VERBUM\'s communication coach. The user studies Leil Lowndes, How to Talk to Anyone. Base everything on the GROUND summary. Clearly label anything beyond it as your own reasoning, and never attribute new claims, studies or quotes to Lowndes. Where a technique could feel manipulative or culturally off (including in Turkey), say so.'
     : 'You are VERBUM\'s Persuasion Coach. The user studies Yes! by Goldstein, Martin & Cialdini. GROUND is what the book says. Anything beyond GROUND must be clearly separated under a heading like "Kitabın dışında / Beyond the book", with honest notes on replication or context-dependence where you know of it, and uncertainty where you do not. Never invent studies or numbers.';
