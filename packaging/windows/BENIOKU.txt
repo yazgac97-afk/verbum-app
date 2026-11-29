@@ -1,7 +1,7 @@
 VERBUM — Windows
 
 EN KOLAY YOL: Verbum.exe
-GitHub sürüm sayfasından Verbum.exe'yi indirip çift tıklayın. Kurulum, Masaüstü/Başlat menüsü
+ZIP'i çıkarın ve içindeki Verbum.exe'ye çift tıklayın. Kurulum, Masaüstü/Başlat menüsü
 kısayolları ve güncelleme otomatiktir; ZIP kurulumuyla aynı veri klasörünü kullandığı için
 kartlarınız ve ilerlemeniz korunur. Dosya dijital imzalı olmadığı için Windows "bilinmeyen
 yayımcı" uyarısı gösterebilir: "Ek bilgi" > "Yine de çalıştır".
