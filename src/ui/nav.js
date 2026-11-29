@@ -27,6 +27,9 @@ export const SCREENS = {
   settings: { icon: 'gear', tr: 'Ayarlar', en: 'Settings', d: ['Görünüm, öğrenme, veri', 'Appearance, learning, data'] },
   appearance: { icon: 'palette', tr: 'Görünüm', en: 'Appearance', d: ['Tema, vurgu rengi, yazı boyutu, yoğunluk', 'Theme, accent, text size, density'] },
   aisettings: { icon: 'key', tr: 'Yapay Zekâ Ayarları', en: 'AI Settings', d: ['Sağlayıcı, API anahtarı, model, kullanım', 'Provider, API key, model, usage'] },
+  la: { icon: 'globe', tr: 'Dil Akademisi', en: 'Language Academy', d: ['İngilizce, Fransızca, İtalyanca, İspanyolca', 'English, French, Italian, Spanish'] },
+  poly: { icon: 'layers', tr: 'Polyglot Academy', en: 'Polyglot Academy', d: ['Karşılaştırmalı çok dilli öğrenme', 'Comparative multilingual learning'] },
+  pro: { icon: 'folder', tr: 'Profesyonel Dil', en: 'Professional Language', d: ['Finans, iş, diplomasi dili', 'Finance, business, diplomacy'] },
   explore: { icon: 'compass', tr: 'Keşfet', en: 'Explore', d: ['Öğrenme alanları', 'Learning areas'], hub: true },
   practice: { icon: 'dumbbell', tr: 'Pratik', en: 'Practice', d: ['Uygulama alanları', 'Practice areas'], hub: true },
 };
@@ -46,3 +49,22 @@ export const HUBS = {
 };
 
 export const groupOf = (id) => GROUPS.find((g) => g.items.includes(id));
+
+// Mobile tabs adapt to the current study academy; the core (Turkish) academy keeps the v0.1 tabs.
+export function tabsFor(acId) {
+  if (['en', 'fr', 'it', 'es'].includes(acId)) return [
+    { id: 'la-home', icon: 'sun', tr: 'Bugün', en: 'Today', href: `#/la/${acId}/home`, match: (r) => r.name === 'la' && (!r.params[1] || ['home', 'settings', 'progress', 'notebook'].includes(r.params[1])) },
+    { id: 'la-words', icon: 'cap', tr: 'Kelime', en: 'Words', href: `#/la/${acId}/words`, match: (r) => r.name === 'la' && ['words', 'discover', 'dict', 'idioms', 'etym', 'pro'].includes(r.params[1]) },
+    { id: 'la-skills', icon: 'layers', tr: 'Dersler', en: 'Lessons', href: `#/la/${acId}/grammar`, match: (r) => r.name === 'la' && ['grammar', 'conj', 'sentences', 'listen', 'pron', 'translate', 'reading', 'culture', 'rhetoric'].includes(r.params[1]) },
+    { id: 'la-practice', icon: 'dumbbell', tr: 'Pratik', en: 'Practice', href: `#/la/${acId}/practice`, match: (r) => (r.name === 'la' && ['practice', 'placement', 'review'].includes(r.params[1])) || r.name === 'review' },
+    { id: 'la-ai', icon: 'spark', tr: 'AI', en: 'AI', href: `#/la/${acId}/professor`, match: (r) => r.name === 'la' && ['professor', 'speak'].includes(r.params[1]) },
+  ];
+  if (acId === 'poly' || acId === 'pro') return [
+    { id: 'p-home', icon: 'sun', tr: 'Panel', en: 'Dashboard', href: acId === 'poly' ? '#/poly/home' : '#/pro/phrases', match: (r) => r.name === acId && (!r.params[0] || ['home', 'phrases'].includes(r.params[0])) },
+    { id: 'p-cmp', icon: 'grid', tr: 'Karşılaştır', en: 'Compare', href: `#/${acId}/compare`, match: (r) => r.name === acId && ['compare', 'romance', 'falsefriends', 'etym'].includes(r.params[0]) },
+    { id: 'p-rev', icon: 'repeat', tr: 'Tekrar', en: 'Review', href: '#/review', match: (r) => r.name === 'review' },
+    { id: 'p-lib', icon: 'library', tr: 'Kütüphane', en: 'Library', href: '#/library', match: (r) => ['library', 'quotes', 'collections'].includes(r.name) },
+    { id: 'p-ai', icon: 'spark', tr: 'AI', en: 'AI', href: acId === 'poly' ? '#/poly/professor' : '#/pro/studio', match: (r) => r.name === acId && ['professor', 'studio'].includes(r.params[0]) },
+  ];
+  return MOBILE_TABS.map((t) => ({ ...t, href: '#/' + t.id, match: (r) => t.match.includes(r.name) }));
+}

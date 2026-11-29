@@ -31,6 +31,14 @@ export async function wiktionary(word) {
   return { title: j.parse?.title || word, wikitext: j.parse?.wikitext || '' };
 }
 
+// Browse a Wiktionary category (e.g. "French nouns") page by page — the open-ended word source of
+// the language academies. Only real Wiktionary entries are returned; nothing is generated.
+export async function wiktCategory(category, cont = '', limit = 60) {
+  const url = `https://en.wiktionary.org/w/api.php?action=query&list=categorymembers&cmtitle=${encodeURIComponent('Category:' + category)}&cmlimit=${limit}&cmnamespace=0&cmtype=page&format=json&formatversion=2&origin=*${cont ? '&cmcontinue=' + encodeURIComponent(cont) : ''}`;
+  const j = await fetchJSON(url);
+  return { words: (j.query?.categorymembers || []).map((m) => m.title), next: j.continue?.cmcontinue || '' };
+}
+
 export async function wiktionaryDefinitions(word) {
   // Clean HTML definitions from the Wikimedia REST API (keyed by language code).
   try {
@@ -119,6 +127,7 @@ export function summarize(entry) {
     out.origins = (w.etymologies[0]?.steps || []).map((s) => s.lang).filter(Boolean);
     out.synonyms = [...new Set([...(w.rel.synonyms || []), ...w.senses.flatMap((p) => p.senses.flatMap((s) => s.syn || []))])];
     out.antonyms = [...new Set([...(w.rel.antonyms || []), ...w.senses.flatMap((p) => p.senses.flatMap((s) => s.ant || []))])];
+    out.gender = w.gender || ''; out.plural = w.plural || '';
     out.related = w.rel.related || []; out.derived = w.rel.derived || []; out.ota = w.ota || [];
   }
   return out;

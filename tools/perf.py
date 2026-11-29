@@ -7,7 +7,8 @@ from playwright.sync_api import sync_playwright
 app, out = sys.argv[1], sys.argv[2]; large = '--large' in sys.argv
 ROUTES = ['today', 'lexicon', 'lexicon/melancholy/en', 'academy', 'academy/course/en-precision', 'atlas/melancholy/en', 'rhetoric', 'eloquence', 'gym',
           'commlab', 'persuasion', 'masterclass', 'masterclass/lowndes', 'masterclass/library', 'masterclass/lowndes/1', 'library', 'quotes', 'collections',
-          'mentor', 'review', 'review/browse', 'progress', 'settings', 'appearance', 'aisettings']
+          'mentor', 'review', 'review/browse', 'progress', 'settings', 'appearance', 'aisettings',
+          'la/fr/home', 'la/fr/words', 'la/fr/discover/freq/0', 'la/es/conj/table/tener', 'la/it/grammar', 'la/fr/listen/cafe', 'la/fr/practice', 'la/fr/progress', 'poly', 'poly/compare', 'pro']
 os.makedirs('/tmp/perfapp', exist_ok=True); shutil.copy(app, '/tmp/perfapp/index.html')
 SEED = json.load(open('/home/claude/docbuild/seed.json'))
 if large:  # 2,000 cards and ~20,000 review logs to expose list/query costs

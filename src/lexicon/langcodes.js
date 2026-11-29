@@ -31,4 +31,4 @@ export const langName = (code, uiLang) => {
 export const langEra = (code) => (LANGS[code] ? LANGS[code][2] : 5);
 
 // Wiktionary L2 headers for the languages Verbum looks up.
-export const L2 = { en: 'English', tr: 'Turkish', fr: 'French', ota: 'Ottoman Turkish' };
+export const L2 = { en: 'English', tr: 'Turkish', fr: 'French', it: 'Italian', es: 'Spanish', ota: 'Ottoman Turkish' };

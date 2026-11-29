@@ -3,7 +3,9 @@ import { html, $, $$, esc, raw } from './core/util.js';
 import { snapshotBeforeUpgrade } from './core/db.js';
 import { migratePlainKey } from './core/secure.js';
 import { icon, BRAND_MARK } from './ui/components.js';
-import { GROUPS, SCREENS, MOBILE_TABS, groupOf } from './ui/nav.js';
+import { GROUPS, SCREENS, MOBILE_TABS, groupOf, tabsFor } from './ui/nav.js';
+import { ACADEMIES, academy, academyName, SECTIONS, LANG_ACADEMIES } from './academies/registry.js';
+import { getProfile, wordStates, switchAcademy, trackRoute, currentAcademy } from './academies/profile.js';
 import { dueCards } from './srs/srs.js';
 import { aiStatus, onAiStatus, emitStatus } from './ai/client.js';
 import { openPalette } from './ui/palette.js';
@@ -32,9 +34,20 @@ globalThis.verbumRefresh = () => renderPage({ keepScroll: true });
 const title = (id) => { const s = SCREENS[id]; return s ? L(s.tr, s.en) : id; };
 
 // ── Sidebar ──
+// Layout: logo → academy switcher → menu search → (academy group) → favourites → recents → groups.
+// Every group is collapsible; the whole list scrolls while the footer stays visible.
+const POLY_LINKS = [['home', 'chart', 'Panel', 'Dashboard'], ['compare', 'grid', 'Kavram karşılaştırma', 'Concept comparison'], ['romance', 'layers', 'Romans Laboratuvarı', 'Romance Lab'], ['falsefriends', 'warn', 'Yalancı Eşler', 'False Friends'], ['etym', 'tree', 'Çok dilli etimoloji', 'Multilingual etymology'], ['professor', 'spark', 'Polyglot profesörü', 'Polyglot professor'], ['packs', 'download', 'Dil Paketi Merkezi', 'Language Pack Center']];
+const PRO_LINKS = [['phrases', 'folder', 'Kalıplar', 'Phrases'], ['compare', 'grid', 'Dört dilde aynı işlev', 'Same function, four languages'], ['studio', 'quill', 'Yazı stüdyosu', 'Writing studio']];
+async function academySummary(a) {
+  if (!LANG_ACADEMIES.includes(a.id)) return '';
+  const p = await getProfile(a.id); const today = new Date().toISOString().slice(0, 10);
+  const n = [...(await wordStates(a.id)).values()].filter((x) => x.countedOn === today).length;
+  return `${p.level} · ${p.daily.paused ? L('duraklatıldı', 'paused') : `${n}/${p.daily.target}`}`;
+}
 async function sidebarHtml() {
-  const s = state.settings, fav = s.sidebar.favourites || [], route = state.route.name;
+  const s = state.settings, fav = s.sidebar.favourites || [], route = state.route.name, closed = new Set(s.sidebar.closedGroups || []);
   const due = (await dueCards({ limit: 999 })).length;
+  const ac = currentAcademy();
   const link = (id, { pinnable = true } = {}) => {
     const sc = SCREENS[id]; if (!sc) return '';
     const on = fav.includes(id);
@@ -42,20 +55,65 @@ async function sidebarHtml() {
       ${id === 'review' && due ? html`<em class="count">${due}</em>` : ''}
       ${pinnable && id !== 'review' ? html`<button class="pin ${on ? 'on' : ''}" data-pin="${id}" aria-label="${on ? L('Sabitlemeyi kaldır', 'Unpin') : L('Sabitle', 'Pin')}" title="${on ? L('Sabitlemeyi kaldır', 'Unpin') : L('Favorilere sabitle', 'Pin to favourites')}">${icon('pin')}</button>` : ''}</a>`;
   };
+  const group = (gid, label, inner, extra = '') => html`<div class="sb-group ${closed.has(gid) ? 'closed' : ''} ${extra}" data-group="${gid}"><button class="sb-gh eyebrow" data-gtoggle="${gid}" aria-expanded="${!closed.has(gid)}">${icon('chevdown')}<span>${label}</span></button><div class="sb-gbody">${inner}</div></div>`;
   const recents = (s.recents || []).filter((r) => SCREENS[r.id] && !fav.includes(r.id)).slice(0, 4);
+  const hash = location.hash;
+  const acLink = (href, ic, label) => html`<a class="sb-link ${acActive(href, hash) ? 'active' : ''}" href="${href}" data-ac="1" data-tip="${label}" data-tip-pos="right">${icon(ic)}<span>${label}</span></a>`;
+  let acGroups = '';
+  if (LANG_ACADEMIES.includes(ac.id)) acGroups = SECTIONS.map((g, k) => group(`${ac.id}-${k}`, `${ac.code} · ${L(...g.group)}`, g.items.map(([id, ic, tr, en]) => acLink(`#/la/${ac.id}/${id}`, ic, L(tr, en))), 'sb-ac'));
+  else if (ac.id === 'poly') acGroups = group('poly', academyName(ac), POLY_LINKS.map(([id, ic, tr, en]) => acLink(`#/poly/${id}`, ic, L(tr, en))), 'sb-ac');
+  else if (ac.id === 'pro') acGroups = group('pro', academyName(ac), PRO_LINKS.map(([id, ic, tr, en]) => acLink(`#/pro/${id}`, ic, L(tr, en))), 'sb-ac');
+  else if (ac.id === 'ota') acGroups = group('ota', academyName(ac), [acLink('#/academy/historical', 'cap', L('Osmanlıca Akademisi', 'Ottoman Academy')), acLink('#/atlas', 'tree', L('Etimoloji Atlası', 'Etymology Atlas')), acLink('#/lexicon', 'book', L('Sözlük', 'Lexicon'))], 'sb-ac');
+  const sum = await academySummary(ac);
   return html`
     <div class="sb-head"><a class="wordmark" href="#/today" aria-label="Verbum"><span class="v">${raw(BRAND_MARK)}</span><span class="rest">Verbum</span></a><span class="grow"></span>
       <button class="icon-btn collapse-btn" id="sbCollapse" aria-label="${L('Kenar çubuğunu daralt', 'Collapse sidebar')}" title="${L('Daralt', 'Collapse')} (Ctrl+B)">${icon('sidebar')}</button></div>
-    <div class="sb-scroll">
-      ${fav.length ? html`<div class="sb-group"><div class="eyebrow">${L('Favoriler', 'Favourites')}</div>${fav.map((id) => link(id))}</div>` : ''}
-      ${s.sidebar.showRecents && recents.length ? html`<div class="sb-group sb-recent"><div class="eyebrow">${L('Son açılanlar', 'Recent')}</div>${recents.map((r) => html`<a class="sb-link" href="${r.href}" data-tip="${r.label}" data-tip-pos="right">${icon(SCREENS[r.id].icon)}<span>${r.label}</span></a>`)}</div>` : ''}
-      ${GROUPS.map((g) => html`<div class="sb-group"><div class="eyebrow">${L(g.tr, g.en)}</div>${g.items.map((id) => link(id))}</div>`)}
+    <div class="ac-switch" style="--academy:${ac.accent}">
+      <button class="ac-current" id="acBtn" aria-haspopup="listbox" aria-expanded="false" aria-label="${L('Akademi seç', 'Choose academy')}: ${academyName(ac)}" data-tip="${academyName(ac)}" data-tip-pos="right">
+        <span class="ac-code">${ac.code}</span><span class="ac-txt"><b>${academyName(ac)}</b><small>${ac.native}${sum ? ' · ' + sum : ''}</small></span>${icon('chevdown')}</button>
+      <div class="ac-menu" id="acMenu" role="listbox" aria-label="${L('Akademiler', 'Academies')}" hidden>${ACADEMIES.map((a) => html`<button class="ac-opt ${a.id === ac.id ? 'on' : ''}" role="option" aria-selected="${a.id === ac.id}" data-academy="${a.id}" style="--academy:${a.accent}"><span class="ac-code">${a.code}</span><span class="ac-txt"><b>${academyName(a)}</b><small>${a.native}</small></span>${a.id === ac.id ? icon('check') : ''}</button>`)}</div>
+    </div>
+    <div class="sb-search"><input class="input sm" id="sbSearch" type="search" placeholder="${L('Menüde ara…', 'Search the menu…')}" aria-label="${L('Menüde ara', 'Search the menu')}" autocomplete="off"></div>
+    <div class="sb-scroll" id="sbScroll">
+      ${acGroups}
+      ${fav.length ? group('fav', L('Favoriler', 'Favourites'), fav.map((id) => link(id))) : ''}
+      ${s.sidebar.showRecents && recents.length ? group('recent', L('Son açılanlar', 'Recent'), recents.map((r) => html`<a class="sb-link" href="${r.href}" data-tip="${r.label}" data-tip-pos="right">${icon(SCREENS[r.id].icon)}<span>${r.label}</span></a>`), 'sb-recent') : ''}
+      ${GROUPS.map((g) => group(g.id, L(g.tr, g.en), g.items.map((id) => link(id))))}
+      <p class="sb-empty tiny muted" hidden>${L('Eşleşen menü öğesi yok.', 'No matching menu item.')}</p>
     </div>
     <div class="sb-foot">
       <a class="sb-link" href="#/aisettings" data-tip="${L('Yapay Zekâ Ayarları', 'AI Settings')}" data-tip-pos="right" id="sbAi">${icon('key')}<span>${L('Yapay Zekâ', 'AI')} · <em id="sbAiState" class="tiny"></em></span></a>
       <button class="sb-link" id="sbExpand" aria-label="${L('Kenar çubuğunu genişlet', 'Expand sidebar')}">${icon(s.sidebar.collapsed ? 'chevron' : 'command')}<span>${L('Komut paleti', 'Command palette')} <kbd>Ctrl K</kbd></span></button>
     </div>`;
 }
+function acActive(href, hash) {
+  let h = hash.replace(/\/+$/, '');
+  if (/^#\/la\/[a-z]{2}$/.test(h)) h += '/home';
+  if (h === '#/poly') h += '/home';
+  if (h === '#/pro') h += '/phrases';
+  return h === href || h.startsWith(href + '/');
+}
+function markAcLinks() { $$('#sidebar [data-ac]').forEach((a) => a.classList.toggle('active', acActive(a.getAttribute('href'), location.hash))); }
+function filterMenu(q) {
+  const sb = $('#sidebar'); if (!sb) return;
+  const t = q.trim().toLocaleLowerCase(state.settings.lang === 'tr' ? 'tr-TR' : 'en');
+  sb.classList.toggle('searching', !!t);
+  let any = false;
+  $$('.sb-group', sb).forEach((g) => {
+    let n = 0;
+    $$('.sb-link', g).forEach((a) => { const hit = !t || a.textContent.toLocaleLowerCase(state.settings.lang === 'tr' ? 'tr-TR' : 'en').includes(t); a.hidden = !hit; if (hit) n++; });
+    g.hidden = !!t && !n; if (n) any = true;
+  });
+  const e = $('.sb-empty', sb); if (e) e.hidden = !t || any;
+}
+function closeAcMenu() { const m = $('#acMenu'), b = $('#acBtn'); if (m) m.hidden = true; if (b) b.setAttribute('aria-expanded', 'false'); }
+function renderTabs() {
+  const nav = $('#mobTabs'); if (!nav) return;
+  const tabs = tabsFor(currentAcademy().id);
+  nav.innerHTML = String(html`${tabs.map((t) => html`<a href="${t.href}" data-tab="${t.id}">${icon(t.icon)}<span>${L(t.tr, t.en)}</span></a>`)}`);
+  markTabs();
+}
+function markTabs() { const tabs = tabsFor(currentAcademy().id); $$('.mobile-tabs [data-tab]').forEach((a) => { const t = tabs.find((x) => x.id === a.dataset.tab); a.classList.toggle('active', !!t && t.match(state.route)); }); }
 async function renderSidebar() {
   const sb = $('#sidebar'); if (!sb) return;
   sb.innerHTML = String(await sidebarHtml());
@@ -113,7 +171,8 @@ async function renderShell() {
     <div class="page" id="page"></div>
   </main>
   <aside class="ai-panel" id="aiPanel" hidden aria-label="${L('AI Mentor paneli', 'AI Mentor panel')}"></aside>
-  <nav class="mobile-tabs" aria-label="${L('Ana sekmeler', 'Main tabs')}">${MOBILE_TABS.map((t) => html`<a href="#/${t.id}" data-tab="${t.id}">${icon(t.icon)}<span>${L(t.tr, t.en)}</span></a>`)}</nav>`);
+  <nav class="mobile-tabs" id="mobTabs" aria-label="${L('Ana sekmeler', 'Main tabs')}"></nav>`);
+  renderTabs();
 
   await renderSidebar();
   $('#menuBtn').onclick = () => (document.body.classList.contains('nav-open') ? closeNav() : openNav());
@@ -128,8 +187,24 @@ async function renderShell() {
     if (pin) { e.preventDefault(); e.stopPropagation(); togglePin(pin.dataset.pin); return; }
     if (e.target.closest('#sbCollapse')) { setSetting('sidebar.collapsed', true); return; }
     if (e.target.closest('#sbExpand')) { if (state.settings.sidebar.collapsed) setSetting('sidebar.collapsed', false); else openPalette(); return; }
+    if (e.target.closest('#acBtn')) { const m = $('#acMenu'); const open = m.hidden; m.hidden = !open; $('#acBtn').setAttribute('aria-expanded', String(open)); if (open) ($('.ac-opt.on', m) || $('.ac-opt', m))?.focus(); return; }
+    const opt = e.target.closest('[data-academy]');
+    if (opt) { closeAcMenu(); closeNav(true); switchAcademy(opt.dataset.academy); return; }
+    const gt = e.target.closest('[data-gtoggle]');
+    if (gt) { const id = gt.dataset.gtoggle, set = new Set(state.settings.sidebar.closedGroups || []); set.has(id) ? set.delete(id) : set.add(id); gt.closest('.sb-group').classList.toggle('closed', set.has(id)); gt.setAttribute('aria-expanded', String(!set.has(id))); setSetting('sidebar.closedGroups', [...set], { silent: true }); return; }
     if (e.target.closest('a')) closeNav(true);
   });
+  $('#sidebar').addEventListener('input', (e) => { if (e.target.id === 'sbSearch') filterMenu(e.target.value); });
+  $('#sidebar').addEventListener('keydown', (e) => {
+    if (e.target.id === 'sbSearch' && e.key === 'Enter') { const a = $$('#sbScroll .sb-link').find((x) => !x.hidden && !x.closest('.sb-group')?.hidden); if (a) { a.click(); location.hash = a.getAttribute('href'); } }
+    if (e.target.closest('#acMenu')) {
+      const opts = $$('#acMenu .ac-opt'), i = opts.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown') { e.preventDefault(); opts[(i + 1) % opts.length].focus(); }
+      if (e.key === 'ArrowUp') { e.preventDefault(); opts[(i - 1 + opts.length) % opts.length].focus(); }
+      if (e.key === 'Escape') { e.stopPropagation(); closeAcMenu(); $('#acBtn').focus(); }
+    }
+  });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.ac-switch')) closeAcMenu(); });
   initAiPanel($('#aiPanel'));
 }
 
@@ -168,7 +243,7 @@ async function renderPage({ keepScroll = false } = {}) {
   if (navLayer) closeNav(true);
   document.body.classList.remove('nav-open', 'focus-mode');
   $$('#sidebar [data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === r.name));
-  $$('.mobile-tabs [data-tab]').forEach((a) => a.classList.toggle('active', MOBILE_TABS.find((t) => t.id === a.dataset.tab).match.includes(r.name)));
+  markTabs(); markAcLinks();
   const page = $('#page');
   const token = ++renderToken;
   const t0 = performance.now();
@@ -190,6 +265,8 @@ async function renderPage({ keepScroll = false } = {}) {
   if (routeKey !== lastRoute) { rememberRecent(r); if (!keepScroll) window.scrollTo(0, 0); $('#page').focus?.({ preventScroll: true }); }
   else if (keepScroll) window.scrollTo(0, sy);
   lastRoute = routeKey;
+  trackRoute();
+  if (!/^(la|poly|pro)$/.test(r.name)) document.documentElement.style.setProperty('--academy', currentAcademy().accent);
   // Lightweight instrumentation for performance tests and diagnostics (no data leaves the device).
   const ms = Math.round(performance.now() - t0);
   globalThis.__verbumRender = { route: routeKey, ms, nodes: page.getElementsByTagName('*').length };
@@ -223,6 +300,8 @@ async function boot() {
   });
   onAiStatus(updateAiState);
   document.addEventListener('verbum:cards-changed', renderSidebar);
+  document.addEventListener('verbum:academy', async () => { await renderSidebar(); renderTabs(); });
+  document.addEventListener('verbum:profile', () => renderSidebar());
   initShortcuts();
   updateAiState();
   maybeOnboard();

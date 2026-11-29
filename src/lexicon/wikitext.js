@@ -214,6 +214,13 @@ export function parseEntry(sec) {
     } else if (POS.includes(title)) {
       const head = parseTemplates(s.body.split('\n').find((l) => l.startsWith('{{')) || '')[0];
       if (head) Object.entries(head.named).forEach(([k, v]) => { if (/^ota\d*$/.test(k) && v) entry.ota.push(v); });
+      // Romance noun heads ({{fr-noun|m}}, {{it-noun|f|e}}, {{es-noun|m|libros}}): gender + explicit plural.
+      if (head && /^(fr|it|es)-(noun|proper noun)$/.test(head.name) && !entry.gender) {
+        const g = head.pos.find((x) => /^(m|f|mf|m-p|f-p|mfbysense|m or f)$/.test(x || ''));
+        if (g) entry.gender = g.replace('-p', '').replace('mfbysense', 'mf').replace('m or f', 'mf');
+        const pl = head.named.pl || head.pos.slice(1).find((x) => x && /^[\p{L}' -]+$/u.test(x) && !/^(m|f|mf|s|e|i|\+|-|~|#)$/.test(x));
+        if (pl) entry.plural = pl;
+      }
       const senses = definitions(s.body);
       entry.senses.push({ pos: title, senses });
     } else if (REL[title]) {

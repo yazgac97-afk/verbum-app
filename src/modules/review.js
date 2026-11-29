@@ -9,11 +9,14 @@ import { dueCards, grade, preview, learnState, STATE_LABEL, addCard, Rating, set
 export async function render(el, params) {
   if (params[0] === 'browse') return browse(el);
   if (params[0] === 'new') return editor(el);
-  const due = await dueCards({ limit: 300 });
-  const all = await db.all('cards');
+  // Multilingual decks: #/review/lang/<code> or #/review/deck/<deck name> narrow the queue.
+  const scope = params[0] === 'lang' ? (c) => c.lang === params[1] : params[0] === 'deck' ? (c) => c.deck === params[1] : null;
+  const due = (await dueCards({ limit: scope ? 5000 : 300 })).filter((c) => !scope || scope(c)).slice(0, 300);
+  const all = (await db.all('cards')).filter((c) => !scope || scope(c));
   if (!due.length) {
     const next = all.filter((c) => !c.suspended).map((c) => new Date(c.fsrs.due)).sort((a, b) => a - b)[0];
-    el.innerHTML = String(html`<div class="hero"><h1>${L('Hafıza ve Tekrar', 'Memory & Review')}</h1></div>
+    const every = await db.all('cards'), langs = [...new Set(every.map((c) => c.lang || 'tr'))].sort();
+    el.innerHTML = String(html`<div class="hero"><h1>${L('Hafıza ve Tekrar', 'Memory & Review')}</h1>${langs.length > 1 ? html`<div class="chips" style="margin-top:8px"><a class="chip ${!scope ? 'on' : ''}" href="#/review">${L('Tüm diller', 'All languages')}</a>${langs.map((l) => html`<a class="chip ${params[0] === 'lang' && params[1] === l ? 'on' : ''}" href="#/review/lang/${l}">${l.toUpperCase()} · ${every.filter((c) => (c.lang || 'tr') === l && !c.suspended && new Date(c.fsrs.due) <= new Date()).length}</a>`)}</div>` : ''}</div>
       <div class="empty"><h3>${L('Şu an tekrar edilecek kart yok', 'Nothing due right now')}</h3><p>${all.length ? (next ? L(`Sıradaki kart ${relDays(next, 'tr')}.`, `Next card ${relDays(next, 'en')}.`) : L('Tüm kartların askıda.', 'All your cards are suspended.')) : L('Sözlükten, Akademi’den ya da Masterclass’tan kart ekle.', 'Add cards from the Lexicon, Academy or Masterclass.')}</p>
       <div class="row" style="justify-content:center"><a class="btn" href="#/review/browse">${L('Kartlara göz at', 'Browse cards')} (${all.length})</a><a class="btn" href="#/review/new">${icon('plus')}${L('Kart oluştur', 'Create card')}</a><a class="btn primary" href="#/academy/daily">${L('Yeni kelimeler', 'New words')}</a></div></div>`);
     return;

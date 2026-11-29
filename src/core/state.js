@@ -2,7 +2,7 @@ import { kvGet, kvSet } from './db.js';
 
 // Global app state + bilingual text helper + settings with versioned migration.
 // L('Türkçe', 'English') returns the string for the active interface language.
-export const APP_VERSION = '0.4.0';
+export const APP_VERSION = '0.5.0';
 
 export const HOME_SECTIONS = ['continue', 'word', 'etymology', 'rhetoric', 'challenge', 'review', 'progress', 'masterclass'];
 
@@ -23,7 +23,8 @@ const DEFAULTS = {
   newPerDay: 10,
   aiShareBooks: true,
   defaultAiMode: 'lexicographer',
-  sidebar: { collapsed: false, favourites: ['today', 'lexicon', 'masterclass'], showRecents: true },
+  sidebar: { collapsed: false, favourites: ['today', 'lexicon', 'masterclass'], showRecents: true, closedGroups: [] },
+  academy: 'tr',              // current study academy (tr | en | fr | it | es | ota | poly | pro); never changes `lang`
   recents: [],
   home: { order: HOME_SECTIONS.slice(), hidden: [], pinned: [] },
   shortcuts: { next: 'n', repeat: 'r', help: '?' },
@@ -42,7 +43,7 @@ const DEFAULTS = {
     lastOk: null,            // { at, provider, model }
   },
   onboarded: false,
-  voice: { ttsTr: '', ttsEn: '' },
+  voice: { ttsTr: '', ttsEn: '', byLang: {} },
   reader: { size: 1.12, lh: 1.75, width: 680, para: 1, font: 'serif' },  // font: serif (Literata) | sans (Inter)
   type: { headwords: 'serif', ottomanScale: 1.15 },  // dictionary headwords & quotations; Arabic-script size
 };

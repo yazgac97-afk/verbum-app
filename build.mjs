@@ -3,6 +3,7 @@
 import * as esbuild from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const root = path.dirname(new URL(import.meta.url).pathname);
 const out = path.join(root, 'dist');
@@ -35,6 +36,16 @@ fonts.push(face('Amiri', 'amiri', 'amiri-arabic-400-normal.woff2', 400, 'normal'
 const markPath = fs.readFileSync(path.join(root, 'brand/mark.svg'), 'utf8').match(/<path d="([^"]+)"/)[1];
 const favicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0C0D10"/><path fill="#C5AA80" transform="translate(9 9) scale(.72)" d="${markPath}"/></svg>`;
 const splash = `<div class="splash" aria-hidden="true"><svg viewBox="0 0 64 64" width="56" height="56"><path fill="currentColor" d="${markPath}"/></svg><div class="splash-wm">VERBUM</div><div class="splash-tag">LINGUA · RATIO · ELOQUENTIA</div></div>`;
+// Content packs (src/packs/*.mjs default export, *.json): embedded as JSON, parsed on demand.
+const packDir = path.join(root, 'src/packs');
+const packTags = [];
+for (const f of fs.readdirSync(packDir).sort()) {
+  const name = f.replace(/\.(mjs|json)$/, ''); let data;
+  if (f.endsWith('.json')) data = JSON.parse(fs.readFileSync(path.join(packDir, f), 'utf8'));
+  else if (f.endsWith('.mjs')) data = (await import(pathToFileURL(path.join(packDir, f)).href + '?t=' + Date.now())).default;
+  else continue;
+  packTags.push(`<script type="application/json" id="vpack-${name}">${JSON.stringify(data).replace(/<\/script/gi, '<\\/script')}</script>`);
+}
 const css = fs.readFileSync(path.join(root, 'src/styles/app.css'), 'utf8');
 const worker = fs.readFileSync(path.join(root, 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs'), 'utf8');
 
@@ -47,6 +58,7 @@ const htmlDoc = `<!DOCTYPE html>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,${Buffer.from(favicon).toString('base64')}">
 <style>${fonts.join('')}${css}</style>
 </head><body><div id="app">${splash}</div>
+${packTags.join('\n')}
 <script type="text/plain" id="pdfw">${worker.replace(/<\/script/gi, '<\\/script')}</script>
 <script>(function(){try{var t=document.getElementById('pdfw').textContent;globalThis.__PDF_WORKER_URL__=URL.createObjectURL(new Blob([t],{type:'text/javascript'}));}catch(e){}})();</script>
 <script>${js.replace(/<\/script/gi, '<\\/script')}</script>

@@ -15,7 +15,7 @@ export { canSpeak };
 // Reports clearly when no engine is available instead of failing silently.
 export async function speak(text, lang, opts = {}) {
   const v = state.settings.voice || {};
-  const r = await speakText(text, lang, { rate: opts.rate || v.rate || 1, voice: opts.voice || (lang === 'en' ? v.ttsEn : v.ttsTr) || '' });
+  const r = await speakText(text, lang, { rate: opts.rate || v.rate || 1, voice: opts.voice || (lang === 'en' ? v.ttsEn : lang === 'tr' ? v.ttsTr : (v.byLang || {})[lang]) || '' });
   if (!r.ok) toast(r.reason === 'unsupported' ? L('Bu cihazda sesli okuma motoru yok.', 'No text-to-speech engine on this device.') : r.reason === 'initialising' ? L('Ses motoru başlatılıyor; birazdan tekrar dene.', 'The speech engine is starting; try again in a moment.') : L('Sesli okuma başarısız oldu. Cihazın ses ayarlarında bu dil için bir ses yüklü olmayabilir.', 'Speech failed. A voice for this language may not be installed on the device.'), 'warn', 3500);
   return r;
 }

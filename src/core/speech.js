@@ -7,7 +7,7 @@
 //   has no RECORD_AUDIO permission or WebView permission handler), otherwise callers use manual transcripts.
 const bridge = () => (globalThis.VerbumAndroid && typeof globalThis.VerbumAndroid.speak === 'function' ? globalThis.VerbumAndroid : null);
 export const isAndroidApp = () => !!globalThis.VerbumAndroid;
-const LANG = { tr: 'tr-TR', en: 'en-GB', fr: 'fr-FR', la: 'la', grc: 'el-GR' };
+const LANG = { tr: 'tr-TR', en: 'en-GB', fr: 'fr-FR', it: 'it-IT', es: 'es-ES', la: 'la', grc: 'el-GR' };
 
 export function ttsEngine() {
   if (typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined') return 'web';

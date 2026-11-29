@@ -19,3 +19,6 @@ export const collections = { render: renderCollections };
 export * as aisettings from './aisettings.js';
 export * as appearance from './appearance.js';
 export { explore, practice } from './hub.js';
+export * as la from './la.js';
+export * as poly from './poly.js';
+export * as pro from './pro.js';
