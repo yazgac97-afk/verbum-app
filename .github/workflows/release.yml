@@ -90,6 +90,20 @@ jobs:
           (cd "$RUNNER_TEMP/w" && zip -qr "$GITHUB_WORKSPACE/out/Verbum-Windows.zip" Verbum)
           cp dist/index.html out/Verbum-Web.html
 
+      - uses: actions/setup-go@v5
+        if: steps.ver.outputs.skip == 'false'
+        with:
+          go-version: '1.22'
+
+      - name: Build Windows exe (Verbum.exe)
+        if: steps.ver.outputs.skip == 'false'
+        run: |
+          cd packaging/windows/launcher
+          mkdir -p app && cp ../../../dist/index.html ../verbum.ico app/
+          python3 gen_syso.py ../verbum.ico rsrc_windows_amd64.syso
+          go test ./...
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-H=windowsgui -s -w" -o "$GITHUB_WORKSPACE/out/Verbum.exe" .
+
       - name: Publish release
         if: steps.ver.outputs.skip == 'false'
         uses: softprops/action-gh-release@v2
@@ -100,11 +114,12 @@ jobs:
           make_latest: true
           body: |
             **Android:** Verbum.apk dosyasını telefondan indirip aç; mevcut uygulamanın üzerine kurulur, verilerin korunur.
-            **Windows:** Verbum-Windows.zip'i çıkar, Verbum-Kur.bat'a çift tıkla.
+            **Windows:** Verbum.exe'yi indirip çift tıkla (kurulum ve kısayollar otomatik; verilerin korunur). Alternatif: Verbum-Windows.zip → Verbum-Kur.bat.
             **Web:** Verbum-Web.html'i tarayıcıda aç.
 
             Değişiklikler: ${{ github.event.head_commit.message }}
           files: |
             out/Verbum.apk
+            out/Verbum.exe
             out/Verbum-Windows.zip
             out/Verbum-Web.html

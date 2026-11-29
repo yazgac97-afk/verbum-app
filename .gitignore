@@ -8,3 +8,6 @@ __pycache__/
 *.jks
 *.keystore
 .env
+# Windows launcher build inputs (generated in CI)
+packaging/windows/launcher/app/
+packaging/windows/launcher/*.syso

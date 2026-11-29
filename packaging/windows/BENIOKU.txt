@@ -1,6 +1,12 @@
-VERBUM 0.2 — Windows
+VERBUM — Windows
 
-KURULUM
+EN KOLAY YOL: Verbum.exe
+GitHub sürüm sayfasından Verbum.exe'yi indirip çift tıklayın. Kurulum, Masaüstü/Başlat menüsü
+kısayolları ve güncelleme otomatiktir; ZIP kurulumuyla aynı veri klasörünü kullandığı için
+kartlarınız ve ilerlemeniz korunur. Dosya dijital imzalı olmadığı için Windows "bilinmeyen
+yayımcı" uyarısı gösterebilir: "Ek bilgi" > "Yine de çalıştır".
+
+ZIP İLE KURULUM
 1. Bu ZIP'i bir klasöre çıkarın (sağ tık > Tümünü ayıkla).
 2. "Verbum-Kur.bat" dosyasına çift tıklayın.
 3. Verbum kendi penceresinde açılır; Masaüstü ve Başlat menüsüne "Verbum" kısayolu eklenir.
