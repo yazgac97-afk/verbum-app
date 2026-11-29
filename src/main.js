@@ -302,6 +302,8 @@ async function boot() {
   document.addEventListener('verbum:cards-changed', renderSidebar);
   document.addEventListener('verbum:academy', async () => { await renderSidebar(); renderTabs(); });
   document.addEventListener('verbum:profile', () => renderSidebar());
+  // New word cards get a keyword mnemonic in the background when the user allows it and AI is set up.
+  document.addEventListener('verbum:card-added', (e) => { if (e.detail?.kind === 'word' && state.settings.mnemo?.auto) import('./srs/mnemonic.js').then((m) => m.queueMnemo(e.detail.id)); });
   initShortcuts();
   updateAiState();
   maybeOnboard();

@@ -4,11 +4,13 @@ import { setActions } from '../ui/shortcuts.js';
 import { icon, confirmBox, progressBar, modal } from '../ui/components.js';
 import { db } from '../core/db.js';
 import { dueCards, grade, preview, learnState, STATE_LABEL, addCard, Rating, setSuspended } from '../srs/srs.js';
+import { cueHtml, bindCue, panelHtml, bindPanel, chains } from './memory-aids.js';
 
 // 13 · MEMORY & REVIEW — FSRS queue (recognition and production), card browser, card editor.
 export async function render(el, params) {
   if (params[0] === 'browse') return browse(el);
   if (params[0] === 'new') return editor(el);
+  if (params[0] === 'chain') return chains(el, params);
   // Multilingual decks: #/review/lang/<code> or #/review/deck/<deck name> narrow the queue.
   const scope = params[0] === 'lang' ? (c) => c.lang === params[1] : params[0] === 'deck' ? (c) => c.deck === params[1] : null;
   const due = (await dueCards({ limit: scope ? 5000 : 300 })).filter((c) => !scope || scope(c)).slice(0, 300);
@@ -18,7 +20,7 @@ export async function render(el, params) {
     const every = await db.all('cards'), langs = [...new Set(every.map((c) => c.lang || 'tr'))].sort();
     el.innerHTML = String(html`<div class="hero"><h1>${L('Hafıza ve Tekrar', 'Memory & Review')}</h1>${langs.length > 1 ? html`<div class="chips" style="margin-top:8px"><a class="chip ${!scope ? 'on' : ''}" href="#/review">${L('Tüm diller', 'All languages')}</a>${langs.map((l) => html`<a class="chip ${params[0] === 'lang' && params[1] === l ? 'on' : ''}" href="#/review/lang/${l}">${l.toUpperCase()} · ${every.filter((c) => (c.lang || 'tr') === l && !c.suspended && new Date(c.fsrs.due) <= new Date()).length}</a>`)}</div>` : ''}</div>
       <div class="empty"><h3>${L('Şu an tekrar edilecek kart yok', 'Nothing due right now')}</h3><p>${all.length ? (next ? L(`Sıradaki kart ${relDays(next, 'tr')}.`, `Next card ${relDays(next, 'en')}.`) : L('Tüm kartların askıda.', 'All your cards are suspended.')) : L('Sözlükten, Akademi’den ya da Masterclass’tan kart ekle.', 'Add cards from the Lexicon, Academy or Masterclass.')}</p>
-      <div class="row" style="justify-content:center"><a class="btn" href="#/review/browse">${L('Kartlara göz at', 'Browse cards')} (${all.length})</a><a class="btn" href="#/review/new">${icon('plus')}${L('Kart oluştur', 'Create card')}</a><a class="btn primary" href="#/academy/daily">${L('Yeni kelimeler', 'New words')}</a></div></div>`);
+      <div class="row" style="justify-content:center"><a class="btn" href="#/review/browse">${L('Kartlara göz at', 'Browse cards')} (${all.length})</a><a class="btn" href="#/review/new">${icon('plus')}${L('Kart oluştur', 'Create card')}</a><a class="btn" href="#/review/chain">${icon('tree')}${L('Hafıza zincirleri', 'Memory chains')}</a><a class="btn primary" href="#/academy/daily">${L('Yeni kelimeler', 'New words')}</a></div></div>`);
     return;
   }
   let i = 0, shown = false, t0 = Date.now(), done = 0, againN = 0;
@@ -35,16 +37,19 @@ export async function render(el, params) {
       <div class="player-top"><a class="icon-btn" href="#/review/browse" aria-label="${L('Kartlar', 'Cards')}">${icon('layers')}</a>${progressBar(i / due.length)}<span class="small muted nowrap">${i + 1}/${due.length}</span></div>
       <div class="row" style="gap:6px;margin-bottom:10px"><span class="eyebrow">${c.deck}</span><span class="badge plain">${L(...STATE_LABEL[learnState(c)])}</span>${produce ? html`<span class="badge b">${L('üretim', 'production')}</span>` : ''}</div>
       <div class="flash-wrap"><div class="flash" id="fc" role="button" tabindex="0" aria-label="${L('Kartı çevir', 'Flip card')}">
-        <div class="face"><span class="face-label eyebrow">${L('Ön', 'Front')}</span><div class="${produce ? 'def' : 'headword xl'}" style="${produce ? '' : 'font-size:clamp(2rem,6vw,3.4rem)'}">${front}</div><div class="tiny muted" style="margin-top:20px">${L('Cevabı aklında kur, sonra çevir', 'Recall the answer, then flip')} · <kbd>Space</kbd></div></div>
+        <div class="face"><span class="face-label eyebrow">${L('Ön', 'Front')}</span><div class="${produce ? 'def' : 'headword xl'}" style="${produce ? '' : 'font-size:clamp(2rem,6vw,3.4rem)'}">${front}</div><div class="tiny muted" style="margin-top:20px">${L('Cevabı aklında kur, sonra çevir', 'Recall the answer, then flip')} · <kbd>Space</kbd></div>${cueHtml(c)}</div>
         <div class="face back"><span class="face-label eyebrow">${L('Arka', 'Back')}</span><div class="${produce ? 'headword xl' : 'def'}" style="white-space:pre-wrap">${back || '—'}</div>${c.extra?.example ? html`<p class="small muted" style="margin-top:10px"><em>${c.extra.example}</em></p>` : ''}${c.extra?.src === 'AI' ? html`<div class="badge d" style="margin-top:10px">${L('AI üretimi', 'AI-generated')}</div>` : ''}</div>
       </div></div>
+      <div id="mn" hidden></div>
       <div class="grades" id="grades" style="visibility:hidden" role="group" aria-label="${L('Hatırlama notu', 'Recall grade')}">
         <button class="btn g1" data-r="1">${L('Tekrar', 'Again')} <kbd>1</kbd><small>${relDays(p[1], state.settings.lang)}</small></button>
         <button class="btn g2" data-r="2">${L('Zor', 'Hard')} <kbd>2</kbd><small>${relDays(p[2], state.settings.lang)}</small></button>
         <button class="btn g3" data-r="3">${L('İyi', 'Good')} <kbd>3</kbd><small>${relDays(p[3], state.settings.lang)}</small></button>
         <button class="btn g4" data-r="4">${L('Kolay', 'Easy')} <kbd>4</kbd><small>${relDays(p[4], state.settings.lang)}</small></button></div>
       <div class="player-controls"><button class="btn ghost sm" id="speakBtn">${icon('speaker')}${L('Sesli oku', 'Read aloud')} <kbd class="hide-m">${(state.settings.shortcuts.repeat || 'r').toUpperCase()}</kbd></button><button class="btn ghost sm" id="skipBtn">${icon('skip')}${L('Sonra', 'Later')}</button><button class="btn ghost sm" id="suspBtn" title="${L('Bu kartı tekrarlardan çıkar; geçmişi korunur', 'Leave this card out of reviews; its history is kept')}">${icon('pause')}${L('Askıya al', 'Suspend')}</button></div></div>`);
-    const flip = () => { shown = !shown; $('#fc', el).classList.toggle('flipped', shown); $('#grades', el).style.visibility = shown ? 'visible' : 'hidden'; };
+    const drawMn = () => { const box = $('#mn', el); if (!box) return; box.innerHTML = String(panelHtml(c)); bindPanel(box, c, drawMn); };
+    drawMn(); bindCue(el);
+    const flip = () => { shown = !shown; $('#fc', el).classList.toggle('flipped', shown); $('#grades', el).style.visibility = shown ? 'visible' : 'hidden'; $('#mn', el).hidden = !shown; };
     $('#fc', el).onclick = flip;
     $('#fc', el).onkeydown = (e) => { if (e.key === 'Enter') flip(); };
     let busy = false;

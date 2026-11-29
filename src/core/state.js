@@ -2,7 +2,7 @@ import { kvGet, kvSet } from './db.js';
 
 // Global app state + bilingual text helper + settings with versioned migration.
 // L('Türkçe', 'English') returns the string for the active interface language.
-export const APP_VERSION = '0.5.0';
+export const APP_VERSION = '0.5.1';
 
 export const HOME_SECTIONS = ['continue', 'word', 'etymology', 'rhetoric', 'challenge', 'review', 'progress', 'masterclass'];
 
@@ -24,7 +24,8 @@ const DEFAULTS = {
   aiShareBooks: true,
   defaultAiMode: 'lexicographer',
   sidebar: { collapsed: false, favourites: ['today', 'lexicon', 'masterclass'], showRecents: true, closedGroups: [] },
-  academy: 'tr',              // current study academy (tr | en | fr | it | es | ota | poly | pro); never changes `lang`
+  academy: 'tr',
+  mnemo: { auto: true },        // write a keyword mnemonic for every new word card (only when AI is configured)              // current study academy (tr | en | fr | it | es | ota | poly | pro); never changes `lang`
   recents: [],
   home: { order: HOME_SECTIONS.slice(), hidden: [], pinned: [] },
   shortcuts: { next: 'n', repeat: 'r', help: '?' },

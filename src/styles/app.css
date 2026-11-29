@@ -1182,3 +1182,14 @@ body.sb-collapsed .ac-menu { left: 4px; right: auto; width: 260px; }
 @media (max-width: 599px) { .la-pop { bottom: calc(var(--tabs-h) + var(--safe-b) + 10px); } }
 .lswitch { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }
 .lswitch input { margin: 0; }
+
+/* ── Memory aids (keyword hints, memory chains) ── */
+.mn-panel { margin: var(--s-3) auto 0; max-width: 640px; padding: 12px 14px; border-radius: var(--r-lg); border: var(--bw) solid var(--line); background: var(--surface); display: grid; gap: 8px; text-align: left; }
+.mn-bridge { font-size: var(--t-md); }
+.mn-image { margin: 0; line-height: 1.55; font-family: var(--serif); }
+.mn-cue { margin-top: 12px; }
+.mn-cue-out { margin-top: 6px; }
+.mn-chain { margin: 0 0 var(--s-4) 1.2em; padding: 0; display: grid; gap: 12px; max-width: 760px; }
+.mn-chain p { margin: 0 0 4px; line-height: 1.6; font-family: var(--serif); font-size: var(--t-md); }
+.mn-w { background: var(--accent-soft); color: var(--accent-text); padding: 0 3px; border-radius: 3px; font-weight: 600; }
+.mn-chain .gap { display: inline-block; min-width: 4em; border-bottom: 2px solid var(--accent); }

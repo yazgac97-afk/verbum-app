@@ -75,6 +75,7 @@ export async function render(el, params) {
         </section>
 
         <section class="settings-section" id="set-sources"><h2>${L('Sözlük kaynakları', 'Dictionary sources')}</h2>
+          ${row(L('Yeni kelime kartlarına hafıza ipucu yaz', 'Write a memory hint for new word cards'), L('Kelimeyi kartlara kaydedince AI, anahtar kelime yöntemiyle bir ses köprüsü ve görüntü yazar (yalnız AI yapılandırılmışsa; kart başına bir küçük istek). Kapalıyken ipucunu kartta elle üretebilir ya da kendin yazabilirsin.', 'When you save a word, the AI writes a sound bridge and image with the keyword method (only if AI is configured; one small request per card). When off, you can still create or write hints on the card.'), sw('mnemoAuto', s.mnemo?.auto !== false))}
           ${row(L('TDK Güncel Türkçe Sözlük’ü sorgula', 'Query the TDK Turkish dictionary'), L('TDK içeriği © Türk Dil Kurumu; yalnızca kişisel çalışma için sorgulanır.', 'TDK content is © Türk Dil Kurumu; queried for personal study only.'), sw('tdk', s.tdkEnabled))}
           <p class="field-help">${L('Wiktionary içeriği CC BY-SA 4.0 lisanslıdır ve her girişte atıfla gösterilir. Çevrimdışı önbellek:', 'Wiktionary content is CC BY-SA 4.0 and shown with attribution on every entry. Offline cache:')} ${counts.lex} ${L('kayıt', 'entries')}.</p>
           <button class="btn sm" id="clearLex" style="margin-top:8px">${L('Sözlük önbelleğini temizle', 'Clear dictionary cache')}</button>
@@ -114,6 +115,7 @@ export async function render(el, params) {
   $('#aiMode', el).onchange = (e) => setSetting('defaultAiMode', e.target.value, { silent: true }).then(() => toast(L('Kaydedildi.', 'Saved.'), 'ok', 1200));
   $('#share', el).onchange = (e) => setSetting('aiShareBooks', e.target.checked, { silent: true });
   $('#tdk', el).onchange = (e) => setSetting('tdkEnabled', e.target.checked, { silent: true });
+  $('#mnemoAuto', el).onchange = (e) => setSetting('mnemo.auto', e.target.checked, { silent: true });
   el.querySelectorAll('[data-sc]').forEach((i) => (i.onchange = () => {
     const v = i.value.trim().toLowerCase();
     const others = Object.entries(s.shortcuts).filter(([k]) => k !== i.dataset.sc).map(([, x]) => x);

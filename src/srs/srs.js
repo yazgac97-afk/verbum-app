@@ -26,6 +26,7 @@ export async function addCard(spec) {
   }
   const card = newCard(spec);
   await db.put('cards', card);
+  if (typeof document !== 'undefined') document.dispatchEvent(new CustomEvent('verbum:card-added', { detail: { id: card.id, kind: card.kind } }));
   return { card, duplicate: false };
 }
 
@@ -48,6 +49,9 @@ export async function grade(card, rating, { ms, dir } = {}) {
     // rescan the whole review log: ok = recalled at least once, prod = recalled in production.
     const recall = rating >= 2 ? { ok: 1, ...(card.recall?.prod || dir === 'production' ? { prod: 1 } : {}) } : card.recall;
     if (recall) card.recall = recall;
+    // Memory aids may have been added to the stored card while this copy was on screen: keep them.
+    const stored = await db.get('cards', card.id);
+    if (stored?.extra) for (const k of ['mnemo', 'chain']) { if (stored.extra[k] && !card.extra?.[k]) card.extra = { ...(card.extra || {}), [k]: stored.extra[k] }; }
     await db.putAtomic([['cards', { ...card, fsrs: fsrsNext }], ['revlog', { id: uid('rev'), card: card.id, kind: card.kind, rating, at: now.toISOString(), ms: ms || null, state: r.log.state, stability: r.card.stability, ...(dir ? { dir } : {}) }]]);
     card.fsrs = fsrsNext;
     return card;
