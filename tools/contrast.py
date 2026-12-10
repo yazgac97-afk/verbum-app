@@ -18,7 +18,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox']); pg = b.new_page(); pg.goto(APP); pg.wait_for_timeout(800)
     for contrast in ('normal', 'high'):
         pg.evaluate(f"document.documentElement.dataset.contrast='{contrast}'")
-        for th in ('graphite', 'amoled', 'navy', 'forest', 'bronze', 'ivory', 'obsidian', 'terminal'):
+        for th in ('graphite', 'amoled', 'navy', 'forest', 'bronze', 'ivory', 'obsidian', 'terminal', 'terminal-light'):
             c = pg.evaluate(JS, th)
             for fg, bg, need in PAIRS:
                 v = cr(c[fg], c[bg]); rows.append({'theme': th, 'contrast': contrast, 'pair': f'{fg} on {bg}', 'ratio': v, 'min': need, 'ok': v >= need})

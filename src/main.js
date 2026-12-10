@@ -107,6 +107,25 @@ function filterMenu(q) {
   const e = $('.sb-empty', sb); if (e) e.hidden = !t || any;
 }
 function closeAcMenu() { const m = $('#acMenu'), b = $('#acBtn'); if (m) m.hidden = true; if (b) b.setAttribute('aria-expanded', 'false'); }
+// Desk-style status bar (visible with the Trading Terminal themes on wide screens): study academy,
+// level and today's new words, reviews due, connection, clock and version — all from live data.
+let statusTimer = 0;
+async function updateStatus() {
+  const bar = $('#statusBar'); if (!bar) return;
+  if (!String(state.settings.theme).startsWith('terminal') || innerWidth < 1024) { bar.innerHTML = ''; return; }
+  const ac = currentAcademy(), due = await dueCards({ limit: 999 });
+  const mine = LANG_ACADEMIES.includes(ac.id) ? due.filter((c) => c.lang === ac.id).length : null;
+  const sum = await academySummary(ac);
+  const t = new Date(), hh = String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+  const online = navigator.onLine !== false;
+  bar.innerHTML = String(html`<span class="sb-cell"><b>${ac.code}</b> ${academyName(ac)}${sum ? ' · ' + sum : ''}</span>
+    <a class="sb-cell" href="#/review${mine != null ? '/lang/' + ac.id : ''}">${L('TEKRAR', 'DUE')} <b>${mine != null ? mine : due.length}</b>${mine != null ? html` / ${due.length}` : ''}</a>
+    <span class="sb-grow"></span>
+    <span class="sb-cell"><span class="sb-dot ${online ? '' : 'off'}"></span>${online ? L('ÇEVRİMİÇİ', 'ONLINE') : L('ÇEVRİMDIŞI', 'OFFLINE')}</span>
+    <span class="sb-cell">${hh}</span><span class="sb-cell">v${APP_VERSION}</span>`);
+}
+function scheduleStatus() { clearTimeout(statusTimer); statusTimer = setTimeout(updateStatus, 60); }
+setInterval(() => scheduleStatus(), 30000);
 function renderTabs() {
   const nav = $('#mobTabs'); if (!nav) return;
   const tabs = tabsFor(currentAcademy().id);
@@ -169,6 +188,7 @@ async function renderShell() {
       </div>
     </header>
     <div class="page" id="page"></div>
+    <footer class="statusbar" id="statusBar" aria-label="${L('Durum çubuğu', 'Status bar')}"></footer>
   </main>
   <aside class="ai-panel" id="aiPanel" hidden aria-label="${L('AI Mentor paneli', 'AI Mentor panel')}"></aside>
   <nav class="mobile-tabs" id="mobTabs" aria-label="${L('Ana sekmeler', 'Main tabs')}"></nav>`);
@@ -243,7 +263,7 @@ async function renderPage({ keepScroll = false } = {}) {
   if (navLayer) closeNav(true);
   document.body.classList.remove('nav-open', 'focus-mode');
   $$('#sidebar [data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === r.name));
-  markTabs(); markAcLinks();
+  markTabs(); markAcLinks(); scheduleStatus();
   const page = $('#page');
   const token = ++renderToken;
   const t0 = performance.now();
@@ -300,7 +320,9 @@ async function boot() {
   });
   onAiStatus(updateAiState);
   document.addEventListener('verbum:cards-changed', renderSidebar);
-  document.addEventListener('verbum:academy', async () => { await renderSidebar(); renderTabs(); });
+  document.addEventListener('verbum:academy', async () => { await renderSidebar(); renderTabs(); scheduleStatus(); });
+  for (const ev of ['verbum:cards-changed', 'online', 'offline', 'resize']) (ev.startsWith('verbum') ? document : window).addEventListener(ev, scheduleStatus);
+  onChange((_, path) => { if (path === 'theme' || path === 'lang') scheduleStatus(); });
   document.addEventListener('verbum:profile', () => renderSidebar());
   // New word cards get a keyword mnemonic in the background when the user allows it and AI is set up.
   document.addEventListener('verbum:card-added', (e) => { if (e.detail?.kind === 'word' && state.settings.mnemo?.auto) import('./srs/mnemonic.js').then((m) => m.queueMnemo(e.detail.id)); });

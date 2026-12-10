@@ -47,6 +47,7 @@
 [data-theme='obsidian'] { --bg: #0C0D10; --surface: #191C22; --ink: #F1F2F4; --accent: #7195F5; --accent-ink: #0B1020; --ok-c: #52C7A1; --warn-c: #DDB56C; --bad-c: #E47780; --shadow-c: #000000; --brand: #C5AA80; }
 [data-theme='bronze']   { --brand: #B89A70; }
 [data-theme='terminal'] { --bg: #0A0E13; --surface: #11171F; --ink: #D9E1EA; --accent: #2FB8E0; --accent-ink: #04141B; --ok-c: #3DD68C; --warn-c: #F0B429; --bad-c: #FF6B6B; --shadow-c: #000000; }
+[data-theme='terminal-light'] { --bg: #EEF1F5; --surface: #FFFFFF; --ink: #0E1621; --accent: #0B6E9E; --accent-ink: #FFFFFF; --ok-c: #12805C; --warn-c: #9A6200; --bad-c: #C42B2B; --shadow-c: #0E1621; }
 [data-theme='ivory']    { --bg: #F7F7F5; --surface: #FFFFFF; --ink: #202124; --accent: #2563EB; --accent-ink: #FFFFFF; --ok-c: #1E8E5A; --warn-c: #B7791F; --bad-c: #C9372C; --shadow-c: #1A1A1A; }
 
 /* Derived tokens — computed from each theme's base colours. */
@@ -80,7 +81,9 @@
 [data-theme='obsidian'] { --sidebar: #121419; --surface-2: #1E2128; --surface-3: #232730; --line: #292E37; --line-strong: #343A45; --ink-2: #ADB4C0; --ink-3: #858E9E; --ink-4: #6B7383; --brand: #C5AA80; }
 [data-theme='bronze'] { --brand: #B89A70; }
 [data-theme='ivory'] { --ink-3: color-mix(in srgb, var(--ink) 66%, var(--bg)); }
-[data-theme='terminal'] { --sidebar: #070A0E; --surface-2: #161E28; --surface-3: #1C2633; --line: #1F2A37; --line-strong: #2C3A4B; --ink-2: #AFBBC9; --ink-3: #8794A5; --ink-4: #66727F; --brand: #2FB8E0; --r-sm: 2px; --r-md: 3px; --r-lg: 4px; --r-xl: 6px; --r-pill: 3px; }
+[data-theme='terminal'] { --sidebar: #070A0E; --surface-2: #161E28; --surface-3: #1C2633; --line: #1F2A37; --line-strong: #2C3A4B; --ink-2: #AFBBC9; --ink-3: #8794A5; --ink-4: #66727F; --brand: #2FB8E0; }
+[data-theme='terminal-light'] { --sidebar: #E3E8EE; --surface-2: #F4F6F9; --surface-3: #E9EDF2; --line: #D6DDE5; --line-strong: #B9C3CF; --ink-2: #2F3B49; --ink-3: #4F5B69; --ink-4: #6B7684; --brand: #0B6E9E; }
+[data-theme^='terminal'] { --r-sm: 2px; --r-md: 3px; --r-lg: 4px; --r-xl: 6px; --r-pill: 3px; }
 [data-contrast='high'] {
   --ink-2: color-mix(in srgb, var(--ink) 90%, var(--bg));
   --ink-3: color-mix(in srgb, var(--ink) 76%, var(--bg));
@@ -1198,23 +1201,45 @@ body.sb-collapsed .ac-menu { left: 4px; right: auto; width: 260px; }
 
 /* ── Trading Terminal theme: dense data-desk look — square corners, crisp grid lines, tabular
    monospace figures, small-caps section labels, no soft shadows. Colours stay token-driven. ── */
-[data-theme='terminal'] body { font-feature-settings: 'tnum', 'cv11'; }
-[data-theme='terminal'] .topbar { border-bottom: var(--bw) solid var(--line-strong); background: var(--sidebar); }
-[data-theme='terminal'] .sidebar { border-right: var(--bw) solid var(--line-strong); }
-[data-theme='terminal'] .card, [data-theme='terminal'] .kpi, [data-theme='terminal'] .vplayer, [data-theme='terminal'] .mn-panel, [data-theme='terminal'] .notice { box-shadow: none; border: var(--bw) solid var(--line-strong); }
-[data-theme='terminal'] .card { background: var(--surface); }
-[data-theme='terminal'] .eyebrow, [data-theme='terminal'] .sb-gh, [data-theme='terminal'] .md-table th, [data-theme='terminal'] .kpi .l { text-transform: uppercase; letter-spacing: .08em; font-size: var(--t-2xs); font-weight: 600; color: var(--ink-3); }
-[data-theme='terminal'] .kpi .v, [data-theme='terminal'] .count, [data-theme='terminal'] .badge, [data-theme='terminal'] .la-bar em, [data-theme='terminal'] .freq-w small, [data-theme='terminal'] .conj-tbl td, [data-theme='terminal'] .md-table td, [data-theme='terminal'] .ac-code, [data-theme='terminal'] kbd { font-family: var(--mono); font-variant-numeric: tabular-nums; }
-[data-theme='terminal'] .kpi .v { color: var(--accent-text); }
-[data-theme='terminal'] .kpi { border-left: 2px solid var(--accent); }
-[data-theme='terminal'] .md-table tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--ink) 3%, transparent); }
-[data-theme='terminal'] .md-table td, [data-theme='terminal'] .md-table th { border-color: var(--line); }
-[data-theme='terminal'] .btn { letter-spacing: .02em; }
-[data-theme='terminal'] .btn.primary { box-shadow: none; }
-[data-theme='terminal'] .sb-link.active { box-shadow: inset 2px 0 0 var(--accent); }
-[data-theme='terminal'] .mobile-tabs { border-top: var(--bw) solid var(--line-strong); background: var(--sidebar); }
-[data-theme='terminal'] .feedback.ok { border-left: 2px solid var(--ok); }
-[data-theme='terminal'] .option.right { border-color: var(--ok); }
-[data-theme='terminal'] .option.wrong { border-color: var(--bad); }
-[data-theme='terminal'] .la-head { border-bottom-color: var(--line-strong); }
-[data-theme='terminal'] .flash .face { border: var(--bw) solid var(--line-strong); box-shadow: none; }
+[data-theme^='terminal'] body { font-feature-settings: 'tnum', 'cv11'; }
+[data-theme^='terminal'] .topbar { border-bottom: var(--bw) solid var(--line-strong); background: var(--sidebar); }
+[data-theme^='terminal'] .sidebar { border-right: var(--bw) solid var(--line-strong); }
+[data-theme^='terminal'] .card, [data-theme^='terminal'] .kpi, [data-theme^='terminal'] .vplayer, [data-theme^='terminal'] .mn-panel, [data-theme^='terminal'] .notice { box-shadow: none; border: var(--bw) solid var(--line-strong); }
+[data-theme^='terminal'] .card { background: var(--surface); }
+[data-theme^='terminal'] .eyebrow, [data-theme^='terminal'] .sb-gh, [data-theme^='terminal'] .md-table th, [data-theme^='terminal'] .kpi .l { text-transform: uppercase; letter-spacing: .08em; font-size: var(--t-2xs); font-weight: 600; color: var(--ink-3); }
+[data-theme^='terminal'] .kpi .v, [data-theme^='terminal'] .count, [data-theme^='terminal'] .badge, [data-theme^='terminal'] .la-bar em, [data-theme^='terminal'] .freq-w small, [data-theme^='terminal'] .conj-tbl td, [data-theme^='terminal'] .md-table td, [data-theme^='terminal'] .ac-code, [data-theme^='terminal'] kbd { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+[data-theme^='terminal'] .kpi .v { color: var(--accent-text); }
+[data-theme^='terminal'] .kpi { border-left: 2px solid var(--accent); }
+[data-theme^='terminal'] .md-table tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--ink) 3%, transparent); }
+[data-theme^='terminal'] .md-table td, [data-theme^='terminal'] .md-table th { border-color: var(--line); }
+[data-theme^='terminal'] .btn { letter-spacing: .02em; }
+[data-theme^='terminal'] .btn.primary { box-shadow: none; }
+[data-theme^='terminal'] .sb-link.active { box-shadow: inset 2px 0 0 var(--accent); }
+[data-theme^='terminal'] .mobile-tabs { border-top: var(--bw) solid var(--line-strong); background: var(--sidebar); }
+[data-theme^='terminal'] .feedback.ok { border-left: 2px solid var(--ok); }
+[data-theme^='terminal'] .option.right { border-color: var(--ok); }
+[data-theme^='terminal'] .option.wrong { border-color: var(--bad); }
+[data-theme^='terminal'] .la-head { border-bottom-color: var(--line-strong); }
+[data-theme^='terminal'] .flash .face { border: var(--bw) solid var(--line-strong); box-shadow: none; }
+
+/* Desk refinements (both terminal variants): denser rows, hairline header, thin scrollbars, status bar. */
+[data-theme^='terminal'] .list-row, [data-theme^='terminal'] .word-row { padding-top: 7px; padding-bottom: 7px; }
+[data-theme^='terminal'] .md-table td, [data-theme^='terminal'] .md-table th { padding: 6px 10px; }
+[data-theme^='terminal'] h1, [data-theme^='terminal'] .la-title { letter-spacing: -0.01em; }
+[data-theme^='terminal'] * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+[data-theme^='terminal'] ::selection { background: var(--sel); }
+[data-theme='terminal-light'] .topbar, [data-theme='terminal-light'] .mobile-tabs { background: var(--surface); }
+.statusbar { display: none; }
+@media (min-width: 1024px) {
+  [data-theme^='terminal'] .statusbar { display: flex; position: sticky; bottom: 0; z-index: 6; align-items: center; gap: 0; height: 26px; padding: 0 var(--s-3); border-top: var(--bw) solid var(--line-strong); background: var(--sidebar); color: var(--ink-3); font: 500 var(--t-2xs)/1 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
+  [data-theme^='terminal'] .statusbar .sb-cell { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; height: 100%; border-right: var(--bw) solid var(--line); }
+  [data-theme^='terminal'] .statusbar .sb-cell:first-child { padding-left: 0; }
+  [data-theme^='terminal'] .statusbar .sb-cell b { color: var(--ink); font-weight: 600; }
+  [data-theme^='terminal'] .statusbar a.sb-cell { color: inherit; text-decoration: none; }
+  [data-theme^='terminal'] .statusbar a.sb-cell:hover { color: var(--accent-text); }
+  [data-theme^='terminal'] .statusbar .sb-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+  [data-theme^='terminal'] .statusbar .sb-dot.off { background: var(--bad); }
+  [data-theme^='terminal'] .statusbar .sb-grow { flex: 1; }
+  [data-theme^='terminal'] .main { display: flex; flex-direction: column; min-height: 100vh; }
+  [data-theme^='terminal'] .main .page { flex: 1; }
+}
