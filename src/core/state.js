@@ -2,7 +2,7 @@ import { kvGet, kvSet } from './db.js';
 
 // Global app state + bilingual text helper + settings with versioned migration.
 // L('Türkçe', 'English') returns the string for the active interface language.
-export const APP_VERSION = '0.5.2';
+export const APP_VERSION = '0.5.3';
 
 export const HOME_SECTIONS = ['continue', 'word', 'etymology', 'rhetoric', 'challenge', 'review', 'progress', 'masterclass'];
 
@@ -59,6 +59,7 @@ export const THEMES = {
   bronze: { tr: 'Obsidyen Bronz', en: 'Obsidian Bronze', bg: '#121212', surface: '#1E1E1E', ink: '#E8E2D9', accent: '#B89A70', dark: true },
   ivory: { tr: 'Fildişi Açık', en: 'Ivory Light', bg: '#F7F7F5', surface: '#FFFFFF', ink: '#202124', accent: '#2563EB', dark: false },
   obsidian: { tr: 'Verbum Obsidyen', en: 'Verbum Obsidian', bg: '#0C0D10', surface: '#191C22', ink: '#F1F2F4', accent: '#7195F5', dark: true },
+  terminal: { tr: 'İşlem Terminali', en: 'Trading Terminal', bg: '#0A0E13', surface: '#11171F', ink: '#D9E1EA', accent: '#2FB8E0', dark: true },
 };
 export const ACCENTS = ['#8AB4F8', '#6EA8FE', '#A78BFA', '#7CC9A0', '#5EC2C2', '#E0A458', '#B89A70', '#F28B82', '#ECECEC'];
 const listeners = new Set();

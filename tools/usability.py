@@ -347,11 +347,11 @@ with sync_playwright() as p:
     check('US review: Space flips, 3 grades, progress saved', flipped and rev1 == rev0 + 1, (flipped, rev0, rev1))
     # themes
     pg.click('#themeBtn'); pg.wait_for_timeout(600)
-    check('US palette button opens Appearance', pg.evaluate("location.hash") == '#/appearance' and pg.locator('.theme-card').count() == 7)
+    check('US palette button opens Appearance', pg.evaluate("location.hash") == '#/appearance' and pg.locator('.theme-card').count() == 8)
     themes = []
-    for th in ('graphite', 'amoled', 'navy', 'forest', 'bronze', 'obsidian', 'ivory'):
+    for th in ('graphite', 'amoled', 'navy', 'forest', 'bronze', 'obsidian', 'terminal', 'ivory'):
         pg.click(f'[data-theme-id="{th}"]'); pg.wait_for_timeout(250); themes.append(pg.get_attribute('html', 'data-theme'))
-    check('US seven themes apply live', themes == ['graphite', 'amoled', 'navy', 'forest', 'bronze', 'obsidian', 'ivory'], themes)
+    check('US eight themes apply live', themes == ['graphite', 'amoled', 'navy', 'forest', 'bronze', 'obsidian', 'terminal', 'ivory'], themes)
     pg.click('[data-accent="#A78BFA"]'); pg.wait_for_timeout(250)
     acc = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")
     pg.click('label.switch:has(#hc)'); pg.wait_for_timeout(200); pg.click('[data-seg="density"][data-v="compact"]'); pg.wait_for_timeout(200); pg.click('#fsUp'); pg.wait_for_timeout(300)
