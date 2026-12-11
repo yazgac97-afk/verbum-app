@@ -15,6 +15,7 @@ import { conjugate, TENSES, PERSONS, VERBS, VERB_COMPARE, withPronoun } from '..
 import { check, parseGap, player, sayOnce, toDeck, provenance, wiktLink, ipaFor, stopAll, diffWords, diffHtml, voiceInfo, laBase, laCtx } from '../academies/kit.js';
 import * as S from './la-skills.js';
 import * as X from './la-more.js';
+import * as AIX from './la-ai.js';
 
 export const ctx = { lang: 'fr', prof: null, P: null };
 const lvlIdx = (l) => Math.max(0, LEVELS.indexOf(l));
@@ -23,7 +24,7 @@ export async function render(el, params) {
   const lang = LANG_ACADEMIES.includes(params[0]) ? params[0] : null;
   if (!lang) { location.hash = '#/la/' + (LANG_ACADEMIES.includes(state.settings.academy) ? state.settings.academy : 'fr'); return; }
   if (state.settings.academy !== lang) { const { setSetting } = await import('../core/state.js'); await setSetting('academy', lang, { silent: true }); document.dispatchEvent(new CustomEvent('verbum:academy', { detail: { id: lang } })); }
-  const sec = SECTION[params[1]] ? params[1] : params[1] === 'settings' ? 'settings' : 'home';
+  const sec = SECTION[params[1]] ? params[1] : ['settings', 'mistaketest'].includes(params[1]) ? params[1] : 'home';
   const P = langPack(lang), prof = await getProfile(lang);
   Object.assign(ctx, { lang, prof, P });
   const a = academy(lang);
@@ -32,13 +33,13 @@ export async function render(el, params) {
     el.innerHTML = String(html`${head(a, sec, prof)}<div class="notice warn">${L('Bu akademinin içerik paketi kapalı ya da yüklenemedi. Dil Paketi Merkezi’nden açabilirsin; ilerlemen silinmedi.', 'This academy’s content pack is switched off or could not be loaded. Re-enable it in the Language Pack Center; your progress was not deleted.')} <a href="#/poly/packs">${L('Dil Paketi Merkezi', 'Language Pack Center')}</a></div>`);
     return;
   }
-  const name = sec === 'settings' ? L('Akademi ayarları', 'Academy settings') : L(SECTION[sec].tr, SECTION[sec].en);
+  const name = sec === 'settings' ? L('Akademi ayarları', 'Academy settings') : sec === 'mistaketest' ? L('Hatalarımdan test', 'Test from my mistakes') : L(SECTION[sec].tr, SECTION[sec].en);
   globalThis.verbumCrumb?.(`${a.code} · ${name}`);
   laBase({ label: `${academyName(a)} · ${name}`, lang, level: prof.level, explain: prof.explain, region: lang === 'es' ? prof.region : undefined, academy: a.id, section: sec, minutes: prof.daily.minutes });
   const body = document.createElement('div');
   el.innerHTML = String(head(a, sec, prof));
   el.appendChild(body);
-  const fn = { home, discover, dict, words, grammar, conj, sentences, listen: S.listen, pron: S.pron, speak: S.speak, translate: S.translate, reading: S.reading, idioms: X.idioms, etym: X.etym, culture: X.culture, pro: X.pro, rhetoric: X.rhetoric, practice: X.practice, placement: X.placement, professor: X.professor, review: X.review, notebook: X.notebook, progress: X.progress, settings: X.settings }[sec];
+  const fn = { home, discover, dict, words, grammar, conj, sentences, listen: S.listen, pron: S.pron, speak: S.speak, translate: S.translate, reading: S.reading, idioms: X.idioms, etym: X.etym, culture: X.culture, pro: X.pro, rhetoric: X.rhetoric, practice: X.practice, placement: X.placement, professor: X.professor, review: X.review, notebook: X.notebook, progress: X.progress, settings: X.settings, mistaketest: AIX.mistaketest }[sec];
   await fn(body, Object.values(params).slice(2), ctx);
 }
 

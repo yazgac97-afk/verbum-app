@@ -26,8 +26,27 @@ export const SHORTCUTS = () => [
   [(state.settings.shortcuts.next || 'n').toUpperCase(), L('Sonraki', 'Next')],
   [(state.settings.shortcuts.repeat || 'r').toUpperCase(), L('Tekrarla / sesli oku', 'Repeat / replay audio')],
   [state.settings.shortcuts.help || '?', L('Bu yardım', 'This help')],
-  ['1 – 4', L('Seçenek seç / kart notu', 'Pick option / grade card')],
+  ['1 – 9', L('Seçenek seç / kart notu', 'Pick option / grade card')],
+  ['/', L('AI’ya soru sor (ekranın bağlamıyla)', 'Ask the AI (with this screen’s context)')],
+  ['Alt 1–6', L('AI şeridindeki hazır düğmeyi çalıştır', 'Run a ready action from the AI strip')],
+  ['G T', L('Bugün', 'Today')], ['G R', L('Kart tekrarı', 'Card review')], ['G L', L('Sözlük', 'Lexicon')], ['G H', L('Akademi ana sayfası', 'Academy home')],
+  ['G P', L('İlerleme', 'Progress')], ['G W', L('Haftalık rapor', 'Weekly report')], ['G M', L('Hatalarımdan test', 'Test from my mistakes')], ['G S', L('Ayarlar', 'Settings')],
 ];
+
+// Screens that do not register actions still get number keys for visible answer options, N for their
+// Next button and Ctrl+Enter for their Check button.
+const visible = (n) => n && !n.disabled && n.offsetParent !== null;
+function pickOption(k) {
+  const groups = [...document.querySelectorAll('#page .options')].filter((g) => visible(g) && !g.querySelector('.option.right, .option.wrong'));
+  const btn = groups.length ? [...groups[0].querySelectorAll('.option')].filter(visible)[k - 1] : null;
+  if (btn) { btn.click(); return true; }
+  return false;
+}
+const clickFirst = (sel) => { const b = [...document.querySelectorAll(sel)].find(visible); if (b) { b.click(); return true; } return false; };
+function academyHome() { const a = state.settings.academy; return ['tr', 'en', 'fr', 'it', 'es'].includes(a) ? `#/la/${a}/home` : a === 'poly' ? '#/poly/home' : a === 'pro' ? '#/pro/phrases' : a === 'ota' ? '#/academy/historical' : '#/academy'; }
+function mistakeTest() { const a = state.settings.academy; return ['tr', 'en', 'fr', 'it', 'es'].includes(a) ? `#/la/${a}/mistaketest` : '#/la/en/mistaketest'; }
+const GOTO = { t: () => '#/today', r: () => '#/review', l: () => '#/lexicon', h: academyHome, p: () => '#/progress', w: () => '#/progress/report', m: mistakeTest, s: () => '#/settings' };
+let gAt = 0;
 
 export function showHelp() {
   if (document.querySelector('.modal .shortcut-table')) return;
@@ -64,7 +83,7 @@ export function initShortcuts() {
       return;
     }
     if (mod && k === 's') { e.preventDefault(); if (actions.save) actions.save(); else toast(L('Bu ekranda kaydedilecek bir şey yok.', 'Nothing to save on this screen.'), 'info', 1600); return; }
-    if (mod && k === 'Enter') { if (actions.submit) { e.preventDefault(); actions.submit(); } return; }
+    if (mod && k === 'Enter') { if (actions.submit) { e.preventDefault(); actions.submit(); } else if (clickFirst('#page #chk, #page #check')) e.preventDefault(); return; }
     if (k === 'Escape') {
       if (document.querySelector('.menu')) { document.querySelector('.menu').remove(); return; }
       if (document.body.classList.contains('nav-open')) { document.getElementById('navBack')?.click(); return; }
@@ -75,13 +94,23 @@ export function initShortcuts() {
       if (state.route.params[0] != null) history.back();
       return;
     }
+    if (e.altKey && !mod && /^Digit[1-6]$/.test(e.code) && !typing(e.target)) {
+      const chips = [...document.querySelectorAll('#aiStrip .ais-act')].filter(visible);
+      const c = chips[Number(e.code.slice(5)) - 1]; if (c) { e.preventDefault(); c.click(); } return;
+    }
     if (typing(e.target) || mod || e.altKey) return;
+    if (gAt && Date.now() - gAt < 1500 && GOTO[k]) { e.preventDefault(); gAt = 0; location.hash = GOTO[k](); return; }
+    gAt = 0;
+    if (k === 'g') { gAt = Date.now(); return; }
+    if (k === '/') { e.preventDefault(); const box = document.querySelector('#aisIn'); if (visible(box)) box.focus(); else globalThis.verbumAsk?.(null); return; }
     const sc = state.settings.shortcuts;
     if (e.key === (sc.help || '?')) { e.preventDefault(); showHelp(); return; }
     if (k === ' ' && actions.toggle) { e.preventDefault(); actions.toggle(); return; }
     if (k === (sc.next || 'n') && actions.next) { e.preventDefault(); actions.next(); return; }
+    if (k === (sc.next || 'n') && clickFirst('#page #nx, #page #next, #page #nextB')) { e.preventDefault(); return; }
     if (k === (sc.repeat || 'r') && actions.repeat) { e.preventDefault(); actions.repeat(); return; }
     if (/^[1-9]$/.test(k) && actions.pick) { e.preventDefault(); actions.pick(Number(k)); return; }
+    if (/^[1-9]$/.test(k) && pickOption(Number(k))) { e.preventDefault(); return; }
     if (k === 'h' && actions.hint) { e.preventDefault(); actions.hint(); return; }
   });
 }

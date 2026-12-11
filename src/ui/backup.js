@@ -1,6 +1,9 @@
 import { html, esc, download } from '../core/util.js';
 import { L, toast, APP_VERSION } from '../core/state.js';
-import { exportAll, importAll, inspectBackup } from '../core/db.js';
+import { exportAll, importAll, inspectBackup, kvSet } from '../core/db.js';
+
+// Last successful export (shown in Settings; drives the weekly backup reminder).
+const markBackup = () => kvSet('meta:lastBackup', new Date().toISOString()).catch(() => {});
 import { modal } from './components.js';
 
 const STORE_NAME = { cards: ['Kartlar', 'Cards'], revlog: ['Tekrar kayıtları', 'Review history'], notes: ['Notlar, alıntılar, ifadeler', 'Notes, quotes, phrases'], sessions: ['Oturumlar ve sohbetler', 'Sessions & conversations'], books: ['Kitap bilgileri', 'Book records'], chunks: ['Kitap metinleri', 'Book text'], lex: ['Sözlük önbelleği', 'Dictionary cache'], usage: ['AI kullanım kaydı', 'AI usage log'], kv: ['Ayarlar ve günlük durum', 'Settings & daily state'] };
@@ -31,12 +34,13 @@ export async function exportFlow() {
   const dlg = modal(String(body), { label: L('Yedeği dışa aktar', 'Export backup') });
   dlg.el.querySelectorAll('[data-part]').forEach((b) => (b.onclick = () => {
     const i = Number(b.dataset.part);
-    try { globalThis.VerbumAndroid.share(name.replace('.json', `-parca${i + 1}of${parts.length}.json`), parts[i]); b.classList.add('is-success'); b.insertAdjacentHTML('beforeend', ' ✓'); }
+    try { globalThis.VerbumAndroid.share(name.replace('.json', `-parca${i + 1}of${parts.length}.json`), parts[i]); if (i === parts.length - 1) markBackup(); b.classList.add('is-success'); b.insertAdjacentHTML('beforeend', ' ✓'); }
     catch (e) { toast(L('Paylaşılamadı: ', 'Share failed: ') + (e.message || e), 'bad', 5000); }
   }));
   dlg.el.querySelector('#doExp') && (dlg.el.querySelector('#doExp').onclick = () => {
     try {
       if (android) globalThis.VerbumAndroid.share(name, text); else download(name, text);
+      markBackup();
       dlg.close(); toast(android ? L('Paylaşım menüsü açıldı; “Dosyalar”a kaydetmeyi seçebilirsin.', 'Share sheet opened; choose “Files” to save it.') : L('Yedek indirildi.', 'Backup downloaded.'), 'ok', 3500);
     } catch (e) { toast(L('Dışa aktarılamadı: ', 'Export failed: ') + (e.message || e), 'bad', 5000); }
   });

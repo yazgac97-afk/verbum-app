@@ -8,6 +8,7 @@ import { askBooks, listBooks } from '../books/library.js';
 import { addCard } from '../srs/srs.js';
 import { saveNote } from '../core/notebook.js';
 import { actionsFor } from '../ai/assist.js';
+import { speakText, stopSpeaking, canSpeak, voiceInputSupport, listenOnce, stopListening } from '../core/speech.js';
 
 // Context-aware AI Mentor panel (spec §9). Dock / float / resize / collapse / focus; bottom sheet on
 // phones. Knows the current word, lesson, book passage or exercise through state.context.
@@ -24,6 +25,10 @@ const MODES = [
 ];
 
 let root = null, history = [], useCtx = true, mode = null, ctl = null;
+// Voice: `voice` = an active spoken drill { lang } (Voice tutor); readAloud reads ordinary replies aloud.
+let voice = null, listening = false;
+const LNAME = { tr: ['Türkçe', 'Turkish'], en: ['İngilizce', 'English'], fr: ['Fransızca', 'French'], it: ['İtalyanca', 'Italian'], es: ['İspanyolca', 'Spanish'] };
+const SAY = '🗣';
 const HKEY = 'panel:history';
 
 export const aiPanelState = () => ({ open: !!root && !root.hidden, focus: !!root?.classList.contains('focus') });
@@ -34,26 +39,37 @@ export async function initAiPanel(el) {
   mode = state.settings.defaultAiMode && MODES.some((m) => m[0] === state.settings.defaultAiMode) ? state.settings.defaultAiMode : 'lexicographer';
   history = (await db.get('sessions', HKEY))?.history || [];
   draw();
-  if (state.settings.aiPanel.open && window.innerWidth >= 1360) openPanel();
+  if (state.settings.aiPanel.open && (window.innerWidth >= 1360 || (canSplit() && state.settings.aiPanel.mode === 'dock'))) openPanel();
+  addEventListener('resize', syncSplit);
   document.addEventListener('verbum:context', drawCtx);
 }
 
 export function toggleAiPanel(prompt) { if (aiPanelState().open && !prompt) closePanel(); else openPanel(prompt); }
 let panelLayer = null;
 const isSheet = () => matchMedia('(max-width: 599px)').matches || root?.classList.contains('focus');
+// Unfolded foldable / tablet: a docked panel sits beside the page (lesson left, AI right) instead of
+// covering it. Width range and on/off live in CSS + Appearance → "AI panel beside the page".
+const SPLIT_MQ = '(min-width: 680px) and (max-width: 1359px)';
+const canSplit = () => state.settings.aiPanel.split !== false && matchMedia(SPLIT_MQ).matches;
+export function syncSplit() {
+  const on = !!root && !root.hidden && state.settings.aiPanel.mode === 'dock' && !root.classList.contains('focus') && state.settings.aiPanel.split !== false;
+  document.body.classList.toggle('ai-split', on);
+}
 export function openPanel(prompt, opts = {}) {
   if (!root) return;
   if (opts.mode && MODES.some((m) => m[0] === opts.mode)) { mode = opts.mode; const sel = $('#apMode', root); if (sel) sel.value = mode; }
+  if (opts.voice && LNAME[opts.voice]) { voice = { lang: opts.voice }; drawVoice(); }
   const wasHidden = root.hidden;
   root.hidden = false;
   if (wasHidden && isSheet() && !panelLayer) panelLayer = pushLayer(() => { panelLayer = null; closePanel(true); }, 'ai');
   setSetting('aiPanel.open', true, { silent: true });
-  applyMode(); drawCtx();
+  applyMode(); drawCtx(); syncSplit();
   if (!prompt) drawBody();
   if (prompt) send(prompt, opts.label); else setTimeout(() => $('#apIn', root)?.focus(), 50);
 }
 export function closePanel(fromHistory) {
-  if (!root) return; root.hidden = true; root.classList.remove('focus'); setSetting('aiPanel.open', false, { silent: true });
+  if (!root) return; root.hidden = true; root.classList.remove('focus'); setSetting('aiPanel.open', false, { silent: true }); syncSplit();
+  stopSpeaking(); stopListening();
   if (panelLayer && fromHistory !== true) { const l = panelLayer; panelLayer = null; popLayer(l); }
 }
 globalThis.verbumAsk = (prompt, opts) => openPanel(prompt || undefined, opts || {});
@@ -65,6 +81,7 @@ function applyMode() {
   root.style.width = m === 'dock' ? (state.settings.aiPanel.width || 400) + 'px' : '';
   if (m !== 'float') { root.style.left = ''; root.style.top = ''; root.style.right = ''; }
   $$h('[data-pm]').forEach((b) => b.classList.toggle('on', b.dataset.pm === m));
+  syncSplit();
 }
 const $$h = (s) => Array.from(root.querySelectorAll(s));
 
@@ -80,15 +97,18 @@ function draw() {
       <button class="icon-btn" id="apClose" title="${L('Kapat', 'Close')} (Ctrl+J)" aria-label="${L('Kapat', 'Close')}">${icon('x')}</button>
     </div>
     <div class="ai-ctx" id="apCtx"></div>
+    <div class="ai-voice" id="apVoice" hidden></div>
     <div class="ai-body" id="apBody" aria-live="polite"></div>
     <div class="ai-compose">
       <div class="quick" id="apQuick"></div>
       <div class="composer">
         <textarea class="input" id="apIn" rows="1" placeholder="${L('Sor… (Enter gönderir)', 'Ask… (Enter sends)')}" aria-label="${L('Mesaj', 'Message')}"></textarea>
+        <button class="btn" id="apMic" hidden aria-label="${L('Sesle sor', 'Speak')}" title="${L('Sesle sor / cevapla', 'Speak your question or answer')}">${icon('mic')}</button>
         <button class="btn primary" id="apSend" aria-label="${L('Gönder', 'Send')}" title="${L('Gönder', 'Send')}">${icon('up')}</button>
         <button class="btn" id="apStop" hidden aria-label="${L('Durdur', 'Stop')}" title="${L('Durdur', 'Stop')}">${icon('stop')}</button>
       </div>
-      <div class="row between tiny muted" style="margin-top:6px"><button class="btn ghost sm" id="apClear">${icon('trash')}<span>${L('Temizle', 'Clear')}</span></button><a href="#/aisettings">${L('Yapay Zekâ Ayarları', 'AI Settings')}</a></div>
+      <div class="row between tiny muted" style="margin-top:6px"><span class="row" style="gap:4px"><button class="btn ghost sm" id="apClear">${icon('trash')}<span>${L('Temizle', 'Clear')}</span></button>
+        <button class="btn ghost sm" id="apRead" hidden aria-pressed="${!!state.settings.aiPanel.readAloud}" title="${L('Yanıtları sesli oku', 'Read replies aloud')}">${icon('speaker')}<span>${L('Sesli oku', 'Read aloud')}</span></button></span><a href="#/aisettings">${L('Yapay Zekâ Ayarları', 'AI Settings')}</a></div>
     </div>`);
   $('#apClose', root).onclick = closePanel;
   $('#apMode', root).onchange = (e) => { mode = e.target.value; drawCtx(); };
@@ -97,6 +117,13 @@ function draw() {
   $('#apStop', root).onclick = () => ctl?.abort();
   $('#apIn', root).addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
   $('#apClear', root).onclick = async () => { history = []; await persist(); drawBody(); };
+  const vin = voiceInputSupport();
+  $('#apMic', root).hidden = !vin.ok;
+  $('#apMic', root).onclick = () => micInput();
+  $('#apRead', root).hidden = !canSpeak();
+  $('#apRead', root).onclick = async (e) => { const btn = e.currentTarget, on = !state.settings.aiPanel.readAloud; await setSetting('aiPanel.readAloud', on, { silent: true }); btn.setAttribute('aria-pressed', String(on)); btn.classList.toggle('on', on); if (!on) stopSpeaking(); };
+  $('#apRead', root).classList.toggle('on', !!state.settings.aiPanel.readAloud);
+  drawVoice();
   // Resize (dock mode)
   $('.resize', root).addEventListener('pointerdown', (e) => {
     if (state.settings.aiPanel.mode !== 'dock') return;
@@ -166,7 +193,7 @@ function drawCtx() {
   $('#apCtxT', root) && ($('#apCtxT', root).onclick = () => { useCtx = !useCtx; drawCtx(); });
   const qa = quickActions();
   $('#apQuick', root).innerHTML = String(html`${qa.map((a, i) => html`<button class="chip" data-q="${i}" title="${a.prompt}">${a.label}</button>`)}`);
-  $$h('[data-q]').forEach((b) => (b.onclick = () => { const a = qa[Number(b.dataset.q)]; if (a.mode && MODES.some((m) => m[0] === a.mode)) { mode = a.mode; $('#apMode', root).value = mode; } send(a.prompt, a.label); }));
+  $$h('[data-q]').forEach((b) => (b.onclick = () => { const a = qa[Number(b.dataset.q)]; if (a.mode && MODES.some((m) => m[0] === a.mode)) { mode = a.mode; $('#apMode', root).value = mode; } if (a.voice && LNAME[a.voice]) { voice = { lang: a.voice }; drawVoice(); } send(a.prompt, a.label); }));
 }
 
 async function drawBody() {
@@ -239,12 +266,13 @@ async function send(textOverride, display) {
       const replyLang = state.settings.lang === 'en' ? 'English' : 'Turkish';
       const system = `You are VERBUM's AI Mentor (side panel) in ${m[2].toUpperCase()} MODE: ${m[3]}
 Reply in ${replyLang} unless the user writes in another language or asks for one; target-language examples stay in their language.
-Structure answers with short headings or bullets when useful; be concise (panel width). When you rely on the screen context, say so briefly. Never invent quotations, sources, etymologies or dictionary entries; say when you are unsure.${ctx ? '\n\nSCREEN CONTEXT\n' + ctx : ''}`;
+Structure answers with short headings or bullets when useful; be concise (panel width). When you rely on the screen context, say so briefly. Never invent quotations, sources, etymologies or dictionary entries; say when you are unsure.${voice ? `\n\nVOICE DRILL in ${LNAME[voice.lang][1]}: the learner hears your questions through text-to-speech and answers by speech recognition, so answers may contain recognition errors — do not penalise obvious mis-hearings and never grade pronunciation. Ask exactly ONE short question at a time in ${LNAME[voice.lang][1]}, suited to the learner's level and the screen context, on its own line starting with "${SAY} ". Everything else in ${replyLang} and very brief: first a one-line correction or confirmation of the previous answer (if any), then the next "${SAY} " question. If the learner asks to stop, summarise their errors in three bullets.` : ''}${ctx ? '\n\nSCREEN CONTEXT\n' + ctx : ''}`;
       text = await ai({ system, signal: ctl.signal, messages: [...history.slice(-10).map((h) => ({ role: h.role, content: h.content })), { role: 'user', content: v }], onText: (f) => { out.innerHTML = md(f); $('#apBody', root).scrollTop = 1e9; }, feature: 'ai-panel' });
     }
     out.innerHTML = md(text);
     if (refs) out.insertAdjacentHTML('afterend', `<details class="tiny muted"><summary>${esc(L('Kaynaklar', 'Sources'))}</summary>${refs}</details>`);
     d.dataset.text = text;
+    speakReply(text);
     history.push({ role: 'user', content: v, ...(display ? { display: '✦ ' + display } : {}) }, { role: 'assistant', content: text, refs });
     persist();
   } catch (e) {
@@ -253,4 +281,46 @@ Structure answers with short headings or bullets when useful; be concise (panel 
   } finally {
     ctl = null; $('#apStop', root).hidden = true; $('#apSend', root).hidden = false;
   }
+}
+
+// ── Voice ──
+function drawVoice() {
+  const v = root && $('#apVoice', root); if (!v) return;
+  v.hidden = !voice;
+  if (!voice) { v.innerHTML = ''; return; }
+  const name = L(...LNAME[voice.lang]);
+  v.innerHTML = String(html`${icon('mic')}<span class="grow small"><b>${L('Sesli öğretmen', 'Voice tutor')}</b> · ${name}<span class="tiny muted"> · ${voiceInputSupport().ok ? L('soruyu dinle, mikrofona basıp cevapla', 'listen, then tap the mic to answer') : L('soruyu dinle, cevabını yaz', 'listen, then type your answer')}</span></span>
+    <button class="btn sm" id="apReplay" title="${L('Son soruyu tekrar oku', 'Replay the last question')}">${icon('speaker')}</button><button class="btn sm ghost" id="apVoiceEnd">${L('Bitir', 'End')}</button>`);
+  $('#apReplay', v).onclick = () => { const last = [...history].reverse().find((h) => h.role === 'assistant'); if (last) speakReply(last.content, true); };
+  $('#apVoiceEnd', v).onclick = () => { voice = null; stopSpeaking(); stopListening(); drawVoice(); };
+}
+// Lines marked with 🗣 are spoken in the drill language; with "Read aloud" on, ordinary replies are read
+// in the interface language (Markdown stripped).
+function speakReply(text, force = false) {
+  if (!canSpeak()) return;
+  const vs = state.settings.voice?.byLang || {};
+  if (voice) {
+    const lines = String(text).split('\n').filter((l) => l.trim().startsWith(SAY)).map((l) => l.replace(SAY, '').replace(/[*_`#>]/g, '').trim()).filter(Boolean);
+    if (lines.length) speakText(lines.join(' '), voice.lang, { voice: vs[voice.lang] || '' });
+    return;
+  }
+  if (!force && !state.settings.aiPanel.readAloud) return;
+  const plain = String(text).replace(/```[\s\S]*?```/g, ' ').replace(/[*_`#>|]/g, '').replace(/\[(.*?)\]\(.*?\)/g, '$1').replace(/\s+/g, ' ').trim().slice(0, 1500);
+  if (plain) speakText(plain, state.settings.lang === 'en' ? 'en' : 'tr', { voice: vs[state.settings.lang] || '' });
+}
+async function micInput() {
+  const b = $('#apMic', root), inp = $('#apIn', root);
+  if (listening) { stopListening(); return; }
+  stopSpeaking();
+  const lang = voice?.lang || (state.settings.lang === 'en' ? 'en' : 'tr');
+  listening = true; b.classList.add('rec'); b.setAttribute('aria-pressed', 'true');
+  const ph = inp.placeholder; inp.placeholder = L('Dinliyorum…', 'Listening…');
+  const r = await listenOnce(lang);
+  listening = false; b.classList.remove('rec'); b.setAttribute('aria-pressed', 'false'); inp.placeholder = ph;
+  if (!r.ok) {
+    if (r.reason !== 'cancel') toast({ 'no-speech': L('Ses algılanmadı. Tekrar dene.', 'No speech detected. Try again.'), denied: L('Mikrofon izni verilmedi.', 'Microphone permission was not granted.'), 'no-recogniser': L('Bu cihazda konuşma tanıma uygulaması bulunamadı. Klavyenin mikrofonunu kullanabilirsin.', 'No speech-recognition app was found on this device. You can use the keyboard’s microphone.'), timeout: L('Süre doldu.', 'Timed out.') }[r.reason] || L('Ses tanıma çalışmadı.', 'Speech recognition did not work.'), 'warn', 4000);
+    return;
+  }
+  if (voice) { send(r.text); return; }
+  inp.value = (inp.value ? inp.value.trim() + ' ' : '') + r.text; inp.focus();
 }

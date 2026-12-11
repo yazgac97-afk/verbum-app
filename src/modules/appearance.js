@@ -20,7 +20,9 @@ export async function render(el) {
   const draw = () => {
     const s = state.settings;
     const custom = /^#[0-9a-f]{6}$/i.test(s.accent || '') ? s.accent : '';
-    const themeAccent = THEMES[s.theme].accent;
+    const TERM = { terminal: { cyan: '#2FB8E0', amber: '#FFB02E', green: '#4FD18B' }, 'terminal-light': { cyan: '#0B6E9E', amber: '#8A5300', green: '#0F6B47' } };
+    const isTerm = !!TERM[s.theme], ta = ['cyan', 'amber', 'green'].includes(s.termAccent) ? s.termAccent : 'cyan';
+    const themeAccent = isTerm ? TERM[s.theme][ta] : THEMES[s.theme].accent;
     el.innerHTML = String(html`
       <div class="hero"><h1>${L('Görünüm', 'Appearance')}</h1><p class="lede">${L('Değişiklikler anında uygulanır ve bu cihazda saklanır.', 'Changes apply instantly and are saved on this device.')}</p></div>
 
@@ -33,6 +35,9 @@ export async function render(el) {
 
       <section class="settings-section" id="ap-accent"><h2>${L('Vurgu rengi', 'Accent colour')}</h2>
         <p class="field-help" style="margin-bottom:12px">${L('Düğmeler, seçimler, ilerleme çubukları ve bağlantılarda kullanılır. Varsayılan, temanın kendi vurgusudur.', 'Used for buttons, selections, progress bars and links. The default is the theme’s own accent.')}</p>
+        ${isTerm ? html`<div class="row" style="gap:10px;margin-bottom:12px;flex-wrap:wrap" id="termAcc"><span class="small">${L('Terminal vurgusu', 'Terminal accent')}</span>
+          <div class="seg" role="radiogroup" aria-label="${L('Terminal vurgusu', 'Terminal accent')}">${[['cyan', L('Camgöbeği', 'Cyan')], ['amber', L('Kehribar', 'Amber')], ['green', L('Yeşil', 'Green')]].map(([v, t]) => html`<button data-seg="termAccent" data-v="${v}" class="${ta === v ? 'on' : ''}" role="radio" aria-checked="${ta === v}"><span class="dot-sw" style="background:${TERM[s.theme][v]}"></span>${t}</button>`)}</div>
+          ${custom ? html`<span class="tiny muted">${L('Özel renk seçili olduğu için o kullanılıyor; “Sıfırla” ile terminal vurgusuna dönersin.', 'A custom colour is selected, so it is used; “Reset” returns to the terminal accent.')}</span>` : ''}</div>` : ''}
         <div class="swatches" role="radiogroup" aria-label="${L('Vurgu rengi', 'Accent colour')}">
           <button class="swatch ${!custom ? 'on' : ''}" data-accent="" style="background:${themeAccent}" title="${L('Tema varsayılanı', 'Theme default')}" aria-label="${L('Tema varsayılanı', 'Theme default')}" role="radio" aria-checked="${!custom}"></button>
           ${ACCENTS.filter((c) => c.toLowerCase() !== themeAccent.toLowerCase()).map((c) => html`<button class="swatch ${custom.toLowerCase() === c.toLowerCase() ? 'on' : ''}" data-accent="${c}" style="background:${c}" aria-label="${c}" title="${c}" role="radio" aria-checked="${custom.toLowerCase() === c.toLowerCase()}"></button>`)}
@@ -47,7 +52,9 @@ export async function render(el) {
             <input type="range" id="fs" min="0.875" max="1.25" step="0.005" value="${s.fontScale}" style="width:150px" aria-label="${L('Yazı boyutu', 'Text size')}">
             <button class="icon-btn" id="fsUp" aria-label="${L('Büyüt', 'Larger')}" ${s.fontScale >= 1.25 ? 'disabled' : ''}>${icon('plus')}</button><span class="small mono" id="fsVal" style="min-width:40px">${Math.round(s.fontScale * 100)}%</span></div>`)}
         ${row(L('Arayüz yoğunluğu', 'Interface density'), L('Kart iç boşluğu, kontrol yüksekliği ve satır aralığı.', 'Card padding, control height and spacing.'),
-          seg('density', s.density, [['compact', L('Sıkı', 'Compact')], ['comfortable', L('Rahat', 'Comfortable')], ['spacious', L('Geniş', 'Spacious')]]))}
+          seg('density', s.density, [['dense', L('Çok sık', 'Dense')], ['compact', L('Sıkı', 'Compact')], ['comfortable', L('Rahat', 'Comfortable')], ['spacious', L('Geniş', 'Spacious')]]))}
+        ${row(L('AI paneli sayfanın yanında', 'AI panel beside the page'), L('Açık katlanabilir telefon ve tablet genişliğinde sabitlenmiş AI paneli dersi kapatmaz; solda ders, sağda panel durur.', 'On unfolded foldables and tablets the docked AI panel does not cover the lesson: lesson on the left, panel on the right.'),
+          html`<label class="switch"><input type="checkbox" id="aiSplit" ${s.aiPanel?.split !== false ? 'checked' : ''}><i></i></label>`)}
         ${row(L('Yüksek kontrast', 'High contrast'), L('İkincil metinleri ve çizgileri belirginleştirir.', 'Strengthens secondary text and borders.'),
           html`<label class="switch"><input type="checkbox" id="hc" ${s.contrast === 'high' ? 'checked' : ''}><i></i></label>`)}
         ${row(L('Animasyon', 'Motion'), L('Sistemde “hareketi azalt” açıksa her zaman azaltılır.', 'Always reduced when the system “reduce motion” setting is on.'),
@@ -92,6 +99,7 @@ export async function render(el) {
     const step = (d) => { const cur = state.settings.fontScale; const i = SIZES.findIndex(([v]) => v >= cur - 0.001); const next = d > 0 ? SIZES.find(([v]) => v > cur + 0.001) : [...SIZES].reverse().find(([v]) => v < cur - 0.001); if (next) setFs(next[0], true); else if (i < 0) setFs(cur, true); };
     $('#fsDown', el).onclick = () => step(-1);
     $('#fsUp', el).onclick = () => step(1);
+    $('#aiSplit', el)?.addEventListener('change', async (e) => { await setSetting('aiPanel.split', e.target.checked, { silent: true }); (await import('../ui/aipanel.js')).syncSplit(); });
     el.querySelectorAll('[data-seg]').forEach((b) => (b.onclick = async () => { await setSetting(b.dataset.seg, b.dataset.v); draw(); }));
     const FMT = { size: (v) => Math.round(v * 16) + 'px', lh: (v) => v.toFixed(2), para: (v) => v.toFixed(1) + 'em', width: (v) => v + 'px' };
     el.querySelectorAll('[data-reader]').forEach((i) => {
@@ -103,7 +111,7 @@ export async function render(el) {
     osz.onchange = () => setSetting('type.ottomanScale', Number(osz.value), { silent: true });
     $('#hc', el).onchange = async (e) => { await setSetting('contrast', e.target.checked ? 'high' : 'normal'); draw(); };
     $('#apReset', el).onclick = async () => {
-      for (const [k, v] of [['theme', 'graphite'], ['accent', ''], ['fontScale', 1], ['density', 'comfortable'], ['contrast', 'normal'], ['motion', 'full'], ['type', { headwords: 'serif', ottomanScale: 1.15 }], ['reader', { ...(state.settings.reader || {}), size: 1.12, lh: 1.75, para: 1, width: 680, font: 'serif' }]]) await setSetting(k, v, { silent: true });
+      for (const [k, v] of [['theme', 'graphite'], ['accent', ''], ['termAccent', 'cyan'], ['fontScale', 1], ['density', 'comfortable'], ['contrast', 'normal'], ['motion', 'full'], ['type', { headwords: 'serif', ottomanScale: 1.15 }], ['reader', { ...(state.settings.reader || {}), size: 1.12, lh: 1.75, para: 1, width: 680, font: 'serif' }]]) await setSetting(k, v, { silent: true });
       await setSetting('theme', 'graphite');
       toast(L('Görünüm varsayılana döndü.', 'Appearance reset.'), 'ok', 1600); draw();
     };

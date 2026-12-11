@@ -1,7 +1,7 @@
 import { html, $, download, pickFile } from '../core/util.js';
 import { L, state, setSetting, toast, setContext, APP_VERSION, HOME_SECTIONS, THEMES } from '../core/state.js';
 import { icon, confirmBox } from '../ui/components.js';
-import { wipeAll, db, listBackups } from '../core/db.js';
+import { wipeAll, db, listBackups, kvGet } from '../core/db.js';
 import { exportFlow, importFlow } from '../ui/backup.js';
 import { SCREENS, GROUPS } from '../ui/nav.js';
 import { SHORTCUTS } from '../ui/shortcuts.js';
@@ -24,6 +24,7 @@ export async function render(el, params) {
   setContext({ label: L('Ayarlar', 'Settings') });
   const counts = { cards: await db.count('cards'), books: await db.count('books'), lex: await db.count('lex'), notes: await db.count('notes') };
   const backups = await listBackups();
+  const lastBackup = await kvGet('meta:lastBackup', null);
   const st = await aiStatus();
   const allScreens = GROUPS.flatMap((g) => g.items);
 
@@ -84,6 +85,8 @@ export async function render(el, params) {
         <section class="settings-section" id="set-data"><h2>${L('Veri ve yedek', 'Data & backups')}</h2>
           <p class="small ink2">${counts.cards} ${L('kart', 'cards')} · ${counts.books} ${L('kitap', 'books')} · ${counts.notes} ${L('not/alıntı', 'notes/quotes')}</p>
           <p class="field-help">${L('Dışa aktarım API anahtarlarını ve şifreleme anahtarını asla içermez. Telefon ↔ bilgisayar arasında taşımak için dışa/içe aktar (birleştirerek içe aktarır). Otomatik bulut senkronizasyonu yok.', 'Exports never contain API keys or the encryption key. Move data between phone and computer with export/import (import merges). There is no automatic cloud sync.')}</p>
+          <p class="small" style="margin-top:6px">${L('Son dışa aktarım', 'Last export')}: <b id="lastBk">${lastBackup ? new Date(lastBackup).toLocaleString(s.lang === 'tr' ? 'tr-TR' : 'en-GB') : L('hiç', 'never')}</b></p>
+          ${row(L('Haftalık yedek hatırlatıcısı', 'Weekly backup reminder'), L('Son dışa aktarımdan 7 gün geçince uygulama açılışında bir kez hatırlatır. API anahtarları yedeğe asla girmez.', 'After 7 days without an export, reminds you once when the app opens. API keys are never included in a backup.'), sw('bkRem', s.backupReminder !== false))}
           <div class="btn-row" style="margin-top:10px"><button class="btn" id="exp">${icon('upload')}${L('Dışa aktar', 'Export')}</button><button class="btn" id="imp">${L('İçe aktar', 'Import')}</button></div>
           <div class="field-label" style="margin-top:16px">${L('Yükseltme öncesi otomatik yedekler', 'Automatic pre-upgrade backups')}</div>
           ${backups.length ? html`<div class="stack">${backups.map((b) => html`<div class="list-row small"><span class="grow">${b.key.replace('backup:', 'v')} · ${new Date(b.at).toLocaleString()}</span><button class="btn sm" data-bk="${b.key}">${L('İndir', 'Download')}</button></div>`)}</div>` : html`<p class="small muted">${L('Henüz yok.', 'None yet.')}</p>`}
@@ -116,6 +119,7 @@ export async function render(el, params) {
   $('#share', el).onchange = (e) => setSetting('aiShareBooks', e.target.checked, { silent: true });
   $('#tdk', el).onchange = (e) => setSetting('tdkEnabled', e.target.checked, { silent: true });
   $('#mnemoAuto', el).onchange = (e) => setSetting('mnemo.auto', e.target.checked, { silent: true });
+  $('#bkRem', el).onchange = (e) => setSetting('backupReminder', e.target.checked, { silent: true });
   el.querySelectorAll('[data-sc]').forEach((i) => (i.onchange = () => {
     const v = i.value.trim().toLowerCase();
     const others = Object.entries(s.shortcuts).filter(([k]) => k !== i.dataset.sc).map(([, x]) => x);

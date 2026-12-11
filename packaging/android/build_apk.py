@@ -44,7 +44,9 @@ MA = f'L{PKG.replace(".", "/")}/MainActivity;'
 CH = f'L{PKG.replace(".", "/")}/Chrome;'
 BR = f'L{PKG.replace(".", "/")}/Bridge;'
 VA = f'L{PKG.replace(".", "/")}/Vault;'
-SP = f'L{PKG.replace(".", "/")}/Speech;'   # v0.4: native text-to-speech (Android WebView has no speechSynthesis)
+SP = f'L{PKG.replace(".", "/")}/Speech;'
+VO = f'L{PKG.replace(".", "/")}/Voice;'    # v0.5.5: speech input through the system recogniser (RecognizerIntent)
+AL = 'Ljava/util/ArrayList;'   # v0.4: native text-to-speech (Android WebView has no speechSynthesis)
 TTS, TTSL, LOCALE, FLOAT = 'Landroid/speech/tts/TextToSpeech;', 'Landroid/speech/tts/TextToSpeech$OnInitListener;', 'Ljava/util/Locale;', 'Ljava/lang/Float;'
 ACT, WV, WS, WCC, VC, FCP = 'Landroid/app/Activity;', 'Landroid/webkit/WebView;', 'Landroid/webkit/WebSettings;', 'Landroid/webkit/WebChromeClient;', 'Landroid/webkit/ValueCallback;', 'Landroid/webkit/WebChromeClient$FileChooserParams;'
 INTENT, STR, OBJ, CTX, VIEW, WIN, BUNDLE, URIARR, CS = 'Landroid/content/Intent;', 'Ljava/lang/String;', 'Ljava/lang/Object;', 'Landroid/content/Context;', 'Landroid/view/View;', 'Landroid/view/Window;', 'Landroid/os/Bundle;', '[Landroid/net/Uri;', 'Ljava/lang/CharSequence;'
@@ -59,6 +61,7 @@ def F(cls, name, typ): return (cls, name, typ)
 FIELDS = {
     'web': F(MA, 'web', WV), 'cb': F(MA, 'cb', VC), 'ch_a': F(CH, 'a', MA), 'br_a': F(BR, 'a', MA),
     'sp_tts': F(SP, 'tts', TTS),   # static
+    'vo_text': F(VO, 'heard', STR),  # static: null = waiting, '' = cancelled / nothing heard, else the transcript
 }
 METH = {
     'act_init': M(ACT, '<init>', 'V'), 'act_onCreate': M(ACT, 'onCreate', 'V', BUNDLE), 'reqFeature': M(ACT, 'requestWindowFeature', 'Z', 'I'),
@@ -96,11 +99,17 @@ METH = {
     'tts_init': M(TTS, '<init>', 'V', CTX, TTSL), 'tts_lang': M(TTS, 'setLanguage', 'I', LOCALE), 'tts_rate': M(TTS, 'setSpeechRate', 'I', 'F'),
     'tts_speak': M(TTS, 'speak', 'I', CS, 'I', BUNDLE, STR), 'tts_stop': M(TTS, 'stop', 'I'),
     'loc_tag': M(LOCALE, 'forLanguageTag', LOCALE, STR), 'flt_parse': M(FLOAT, 'parseFloat', 'F', STR),
+    # v0.5.5 speech input: the system speech recogniser is started with startActivityForResult (request 77);
+    # the app itself needs no microphone permission. Results land in Voice.heard and are polled by the page.
+    'br_listen': M(BR, 'listen', 'I', STR), 'br_heard': M(BR, 'heard', STR),
+    'vo_listen': M(VO, 'listen', 'I', ACT, STR), 'vo_done': M(VO, 'done', 'V', 'I', INTENT), 'vo_heard': M(VO, 'heard', STR),
+    'getSAL': M(INTENT, 'getStringArrayListExtra', AL, STR), 'al_size': M(AL, 'size', 'I'), 'al_get': M(AL, 'get', OBJ, 'I'), 'obj_str': M(OBJ, 'toString', STR),
 }
-STATIC = {'va_key', 'va_enc', 'va_dec', 'sp_say', 'sp_stop'}
+STATIC = {'va_key', 'va_enc', 'va_dec', 'sp_say', 'sp_stop', 'vo_listen', 'vo_done', 'vo_heard'}
 CONST_STRINGS = ['VerbumAndroid', 'file:///android_asset/index.html', 'android.intent.action.GET_CONTENT', 'android.intent.category.OPENABLE', '*/*',
                  'android.intent.action.SEND', 'text/plain', 'android.intent.extra.TEXT', 'android.intent.extra.SUBJECT',
-                 'AndroidKeyStore', 'verbum_vault', 'AES', 'GCM', 'NoPadding', 'AES/GCM/NoPadding', 'UTF-8', ':', '']
+                 'AndroidKeyStore', 'verbum_vault', 'AES', 'GCM', 'NoPadding', 'AES/GCM/NoPadding', 'UTF-8', ':', '',
+                 'android.speech.action.RECOGNIZE_SPEECH', 'android.speech.extra.LANGUAGE_MODEL', 'free_form', 'android.speech.extra.LANGUAGE', 'android.speech.extra.RESULTS']
 
 def shorty_char(t): return t if len(t) == 1 else 'L'
 def shorty(ret, params): return shorty_char(ret) + ''.join(shorty_char(p) for p in params)
@@ -139,6 +148,7 @@ class Asm:
     def add_lit8(s, a, b, lit): s.code += [(a << 8) | 0xd8, ((lit & 0xFF) << 8) | b]
     def sget_obj(s, a, f): s.code += [(a << 8) | 0x62, s.ctx.fidx(FIELDS[f])]
     def sput_obj(s, a, f): s.code += [(a << 8) | 0x69, s.ctx.fidx(FIELDS[f])]
+    def if_ne(s, a, b, lbl): s.fix.append((len(s.code), lbl)); s.code += [(b << 12) | (a << 8) | 0x33, 0]
     def done(s):
         for pos, lbl in s.fix: s.code[pos + 1] = (s.labels[lbl] - pos) & 0xFFFF
         return s.code
@@ -198,12 +208,18 @@ def build_methods(ctx):
     a.label('sup'); a.inv_super([1], 'act_back'); a.ret_void()
     code['ma_back'] = (2, 1, 1, a.done())
     # MainActivity.onActivityResult(int,int,Intent): v0,v1, v2=this, v3 req, v4 res, v5 data
+    #   request 77 (speech input) → Voice.done(res, data) inside a catch-all; any other request = file chooser.
     a = Asm(ctx)
+    a.const16(0, 77); a.if_ne(3, 0, 'file')                   # units 0..3
+    a.label('try'); a.inv_static([4, 5], 'vo_done')            # units 4..6 (try block)
+    a.ret_void()                                               # unit 7
+    a.label('h'); a.move_exception(0); a.ret_void()            # units 8..9
+    a.label('file')
     a.iget_obj(0, 2, 'cb'); a.if_eqz(0, 'end')
     a.inv_static([4, 5], 'parseResult'); a.move_result_obj(1)
     a.inv_iface([0, 1], 'onReceive'); a.const4(0, 0); a.iput_obj(0, 2, 'cb')
     a.label('end'); a.ret_void()
-    code['ma_result'] = (6, 4, 2, a.done())
+    code['ma_result'] = (6, 4, 2, a.done(), [(a.labels['try'], 3, a.labels['h'])])
     # Chrome.<init>(MainActivity): v0=this, v1=act
     a = Asm(ctx); a.inv_direct([0], 'wcc_init'); a.iput_obj(1, 0, 'ch_a'); a.ret_void(); code['ch_init'] = (2, 2, 1, a.done())
     # Chrome.onShowFileChooser(WebView, ValueCallback, Params): v0..v2, v3=this, v4, v5=cb, v6
@@ -245,6 +261,41 @@ def build_methods(ctx):
     a.inv_static([], 'sp_stop'); a.ret_void()   # units 0..3
     a.label('h'); a.move_exception(0); a.ret_void()
     code['br_stop'] = (2, 1, 0, a.done(), [(0, 3, a.labels['h'])])
+    # Bridge.listen(String lang) -> int: v0,v1, v2=this, v3=lang; catch-all returns -9 (no recogniser, Voice failed…)
+    a = Asm(ctx)
+    a.iget_obj(1, 2, 'br_a'); a.inv_static([1, 3], 'vo_listen'); a.move_result(0); a.ret(0)   # units 0..6
+    a.label('h'); a.move_exception(0); a.const16(0, -9); a.ret(0)
+    code['br_listen'] = (4, 2, 2, a.done(), [(0, 7, a.labels['h'])])
+    # Bridge.heard() -> String: v0, v1=this; catch-all returns ""
+    a = Asm(ctx)
+    a.inv_static([], 'vo_heard'); a.move_result_obj(0); a.ret_obj(0)   # units 0..4
+    a.label('h'); a.move_exception(0); a.const_str(0, ''); a.ret_obj(0)
+    code['br_heard'] = (2, 1, 0, a.done(), [(0, 5, a.labels['h'])])
+    # Voice.listen(Activity, String lang) -> int (static): v0..v2 locals, v3=activity, v4=lang
+    a = Asm(ctx)
+    a.new_inst(0, INTENT); a.const_str(1, 'android.speech.action.RECOGNIZE_SPEECH'); a.inv_direct([0, 1], 'intent_init')
+    a.const_str(1, 'android.speech.extra.LANGUAGE_MODEL'); a.const_str(2, 'free_form'); a.inv_virtual([0, 1, 2], 'putExtra')
+    a.const_str(1, 'android.speech.extra.LANGUAGE'); a.inv_virtual([0, 1, 4], 'putExtra')
+    a.const4(1, 0); a.sput_obj(1, 'vo_text')
+    a.const16(1, 77); a.inv_virtual([3, 0, 1], 'startForResult')
+    a.const4(1, 0); a.ret(1)
+    code['vo_listen'] = (5, 2, 3, a.done())
+    # Voice.done(int resultCode, Intent data) (static): v0..v2 locals, v3=res, v4=data. Stores "" unless RESULT_OK
+    #   with at least one transcript, then the first (most likely) transcript.
+    a = Asm(ctx)
+    a.const_str(0, '')
+    a.const4(1, -1); a.if_ne(3, 1, 'store')
+    a.if_eqz(4, 'store')
+    a.const_str(1, 'android.speech.extra.RESULTS'); a.inv_virtual([4, 1], 'getSAL'); a.move_result_obj(2)
+    a.if_eqz(2, 'store')
+    a.inv_virtual([2], 'al_size'); a.move_result(1); a.if_eqz(1, 'store')
+    a.const4(1, 0); a.inv_virtual([2, 1], 'al_get'); a.move_result_obj(2)
+    a.if_eqz(2, 'store')
+    a.inv_virtual([2], 'obj_str'); a.move_result_obj(0)
+    a.label('store'); a.sput_obj(0, 'vo_text'); a.ret_void()
+    code['vo_done'] = (5, 2, 2, a.done())
+    # Voice.heard() -> String (static)
+    a = Asm(ctx); a.sget_obj(0, 'vo_text'); a.ret_obj(0); code['vo_heard'] = (1, 0, 0, a.done())
     # Speech.say(Context, String text, String lang, String rate) -> int  (static): v0..v4 locals, v5..v8 params
     #   first call creates the engine and returns -2 (initialising); later calls set language + rate and speak.
     a = Asm(ctx)
@@ -309,11 +360,13 @@ def build_methods(ctx):
 CLASSES = [  # (class, super, instance fields, direct methods, virtual methods, annotated methods[, static fields])
     (MA, ACT, ['web', 'cb'], ['ma_init'], ['ma_onCreate', 'ma_back', 'ma_result'], []),
     (CH, WCC, ['ch_a'], ['ch_init'], ['ch_show'], []),
-    (BR, OBJ, ['br_a'], ['br_init'], ['br_share', 'br_venc', 'br_vdec', 'br_speak', 'br_stop'], ['br_share', 'br_venc', 'br_vdec', 'br_speak', 'br_stop']),
+    (BR, OBJ, ['br_a'], ['br_init'], ['br_share', 'br_venc', 'br_vdec', 'br_speak', 'br_stop', 'br_listen', 'br_heard'], ['br_share', 'br_venc', 'br_vdec', 'br_speak', 'br_stop', 'br_listen', 'br_heard']),
     (VA, OBJ, [], ['va_key', 'va_enc', 'va_dec'], [], []),
     # Separate class so that, should it fail verification on some device, Bridge/Vault are unaffected
     # (Bridge catches any Throwable and returns -9; the web app then falls back).
     (SP, OBJ, [], ['sp_say', 'sp_stop'], [], [], ['sp_tts']),
+    # Same isolation for speech input: MainActivity and Bridge only reach Voice inside catch-all blocks.
+    (VO, OBJ, [], ['vo_listen', 'vo_done', 'vo_heard'], [], [], ['vo_text']),
 ]
 
 def build_dex():

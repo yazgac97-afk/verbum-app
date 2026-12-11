@@ -2,7 +2,7 @@ import { html, raw, $ } from '../core/util.js';
 import { L, state } from '../core/state.js';
 import { db } from '../core/db.js';
 import { learnState, STATE_LABEL } from '../srs/srs.js';
-import { progressBar } from '../ui/components.js';
+import { progressBar, icon } from '../ui/components.js';
 import { LOWNDES } from '../data/masterclass-lowndes.js';
 import { YES } from '../data/masterclass-yes.js';
 
@@ -13,7 +13,8 @@ const MIN_REVIEWS = 20; // below this, percentages are too noisy to show
 const pct = (a, b) => (b >= MIN_REVIEWS ? Math.round((100 * a) / b) : null);
 const info = (t) => html`<details class="stat-info"><summary aria-label="${L('Nasıl hesaplanır?', 'How is this calculated?')}">?</summary><p class="tiny">${t}</p></details>`;
 
-export async function render(el) {
+export async function render(el, params = {}) {
+  if (params[0] === 'report') return (await import('./report.js')).render(el);
   const cards = await db.all('cards'), rev = await db.all('revlog'), ses = await db.all('sessions');
   const range = Number(sessionStorage.getItem('vrange') ?? 30);
   const since = range ? Date.now() - range * 86400000 : 0;
@@ -44,7 +45,7 @@ export async function render(el) {
   const maxW = Math.max(1, ...weeks.map((w) => w.n));
   const weakest = cards.filter((c) => c.fsrs.lapses > 0).sort((a, b) => b.fsrs.lapses - a.fsrs.lapses).slice(0, 10);
   el.innerHTML = String(html`
-    <div class="hero"><h1>${L('İlerleme', 'Progress & Analytics')}</h1><p class="lede">${L('Yalnızca senin kayıtlarından hesaplanır.', 'Computed only from your own records.')}</p></div>
+    <div class="hero"><h1>${L('İlerleme', 'Progress & Analytics')}</h1><p class="lede">${L('Yalnızca senin kayıtlarından hesaplanır.', 'Computed only from your own records.')}</p><a class="btn sm" href="#/progress/report" style="margin-top:8px">${icon('chart')}${L('Haftalık rapor', 'Weekly report')}</a></div>
     <div class="row between" style="flex-wrap:wrap;gap:8px;margin-bottom:var(--s-4)"><div class="seg" role="radiogroup" aria-label="${L('Dönem', 'Period')}">${RANGES.map(([d, tr, en]) => html`<button role="radio" data-range="${d}" class="${range === d ? 'on' : ''}" aria-checked="${range === d}">${L(tr, en)}</button>`)}</div><span class="tiny muted">${L('Seçili dönem', 'Selected period')}: ${rangeLabel}</span></div>
     <div class="grid g4 keep2">
       <div class="card stat"><div class="v">${rr.length}</div><div class="l">${L('tekrar', 'reviews')}</div>${info(L('Seçili dönemde verdiğin hatırlama notu sayısı (Tekrar/Zor/İyi/Kolay).', 'Number of recall grades (Again/Hard/Good/Easy) you gave in the selected period.'))}</div>

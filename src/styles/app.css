@@ -37,6 +37,7 @@
 }
 [data-density='compact'] { --control-h: 30px; --pad: 12px; --gap: 8px; }
 [data-density='spacious'] { --control-h: 38px; --pad: 20px; --gap: 16px; }
+[data-density='dense'] { --control-h: 26px; --pad: 8px; --gap: 6px; }
 
 /* ── 2. Themes: only these blocks contain colour values ─────────────────────────────────── */
 [data-theme='graphite'] { --bg: #121212; --surface: #1C1C1C; --ink: #ECECEC; --accent: #8AB4F8; --accent-ink: #0E1726; --ok-c: #5BC08A; --warn-c: #E2B455; --bad-c: #F07A72; --shadow-c: #000000; }
@@ -83,6 +84,11 @@
 [data-theme='ivory'] { --ink-3: color-mix(in srgb, var(--ink) 66%, var(--bg)); }
 [data-theme='terminal'] { --sidebar: #070A0E; --surface-2: #161E28; --surface-3: #1C2633; --line: #1F2A37; --line-strong: #2C3A4B; --ink-2: #AFBBC9; --ink-3: #8794A5; --ink-4: #66727F; --brand: #2FB8E0; }
 [data-theme='terminal-light'] { --sidebar: #E3E8EE; --surface-2: #F4F6F9; --surface-3: #E9EDF2; --line: #D6DDE5; --line-strong: #B9C3CF; --ink-2: #2F3B49; --ink-3: #4F5B69; --ink-4: #6B7684; --brand: #0B6E9E; }
+/* Terminal accent presets (Appearance → Terminal accent). A custom accent colour still overrides these. */
+[data-theme='terminal'][data-term-accent='amber'] { --accent: #FFB02E; --accent-ink: #1A1000; --brand: #FFB02E; }
+[data-theme='terminal'][data-term-accent='green'] { --accent: #4FD18B; --accent-ink: #03140B; --brand: #4FD18B; }
+[data-theme='terminal-light'][data-term-accent='amber'] { --accent: #8A5300; --accent-ink: #FFFFFF; --brand: #8A5300; }
+[data-theme='terminal-light'][data-term-accent='green'] { --accent: #0F6B47; --accent-ink: #FFFFFF; --brand: #0F6B47; }
 [data-theme^='terminal'] { --r-sm: 2px; --r-md: 3px; --r-lg: 4px; --r-xl: 6px; --r-pill: 3px; }
 [data-contrast='high'] {
   --ink-2: color-mix(in srgb, var(--ink) 90%, var(--bg));
@@ -1239,6 +1245,8 @@ body.sb-collapsed .ac-menu { left: 4px; right: auto; width: 260px; }
   [data-theme^='terminal'] .statusbar a.sb-cell:hover { color: var(--accent-text); }
   [data-theme^='terminal'] .statusbar .sb-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
   [data-theme^='terminal'] .statusbar .sb-dot.off { background: var(--bad); }
+  [data-theme^='terminal'] .statusbar .sb-meter { display: inline-block; width: 44px; height: 4px; background: var(--line-strong); border-radius: 1px; overflow: hidden; }
+  [data-theme^='terminal'] .statusbar .sb-meter i { display: block; height: 100%; background: var(--accent); }
   [data-theme^='terminal'] .statusbar .sb-grow { flex: 1; }
   [data-theme^='terminal'] .main { display: flex; flex-direction: column; min-height: 100vh; }
   [data-theme^='terminal'] .main .page { flex: 1; }
@@ -1260,3 +1268,39 @@ body.sb-collapsed .ac-menu { left: 4px; right: auto; width: 260px; }
 .ai-sel > svg.i { width: 14px; height: 14px; margin: 0 4px; color: var(--accent); }
 .ai-sel button { border: 0; background: none; color: inherit; font: 600 var(--t-xs)/1 var(--sans); padding: 7px 9px; border-radius: var(--r-md); cursor: pointer; min-height: 30px; }
 .ai-sel button:hover, .ai-sel button:focus-visible { background: color-mix(in srgb, var(--bg) 18%, transparent); }
+
+/* Dense density: desk-style rows (any theme). */
+[data-density='dense'] .list-row, [data-density='dense'] .word-row { padding-top: 4px; padding-bottom: 4px; }
+[data-density='dense'] .md-table td, [data-density='dense'] .md-table th { padding: 4px 8px; }
+[data-density='dense'] .card { padding: var(--pad); }
+[data-density='dense'] .kpi { padding: 6px 10px; }
+[data-density='dense'] .section-title { margin-bottom: 6px; }
+.dot-sw { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+
+/* Weekly backup reminder (non-blocking, above the mobile tabs). */
+.bk-remind { position: fixed; z-index: 55; left: 50%; transform: translateX(-50%); bottom: calc(16px + var(--safe-b)); display: flex; align-items: center; gap: 10px; width: min(560px, calc(100vw - 24px)); padding: 10px 12px; border: var(--bw) solid var(--line-strong); border-radius: var(--r-lg); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-lg); }
+.bk-remind > svg.i { flex: none; color: var(--accent); }
+@media (max-width: 860px) { .bk-remind { bottom: calc(var(--tabs-h) + 10px + var(--safe-b)); flex-wrap: wrap; } .bk-remind .grow { flex: 1 1 100%; } }
+
+/* Unfolded foldable / tablet: docked AI panel beside the page instead of over it (body.ai-split). */
+:root { --ai-split-w: clamp(300px, 40vw, 420px); }
+@media (min-width: 680px) and (max-width: 1023px) {
+  body.ai-split #app, body.ai-split.sb-collapsed #app { grid-template-columns: var(--sb-rail) minmax(0, 1fr) var(--ai-split-w); }
+}
+@media (min-width: 1024px) and (max-width: 1359px) {
+  body.ai-split #app { grid-template-columns: var(--sb-w) minmax(0, 1fr) var(--ai-split-w); }
+  body.ai-split.sb-collapsed #app { grid-template-columns: var(--sb-rail) minmax(0, 1fr) var(--ai-split-w); }
+}
+@media (min-width: 680px) and (max-width: 1359px) {
+  body.ai-split .ai-panel:not(.focus):not(.float) { position: sticky; top: 0; right: auto; bottom: auto; grid-column: 3; height: 100dvh; width: var(--ai-split-w) !important; box-shadow: none; border-left: var(--bw) solid var(--line-strong); }
+  body.ai-split .bk-remind { left: calc((100vw - var(--ai-split-w)) / 2); }
+}
+
+/* AI panel voice: drill banner, mic recording state, read-aloud toggle. */
+.ai-voice { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: var(--bw) solid var(--line); background: var(--accent-soft); }
+.ai-voice[hidden] { display: none; }
+.ai-voice > svg.i { flex: none; color: var(--accent-text); width: 16px; height: 16px; }
+#apMic.rec { background: var(--bad); border-color: var(--bad); color: var(--bg); animation: micpulse 1.2s ease-in-out infinite; }
+@keyframes micpulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--bad) 25%, transparent); } }
+[data-motion='off'] #apMic.rec, [data-motion='reduced'] #apMic.rec { animation: none; }
+#apRead.on { color: var(--accent-text); background: var(--accent-soft); }

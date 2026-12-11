@@ -7,6 +7,7 @@ import { GROUPS, SCREENS, MOBILE_TABS, groupOf, tabsFor } from './ui/nav.js';
 import { ACADEMIES, academy, academyName, SECTIONS, LANG_ACADEMIES } from './academies/registry.js';
 import { getProfile, wordStates, switchAcademy, trackRoute, currentAcademy } from './academies/profile.js';
 import { dueCards } from './srs/srs.js';
+import { studyStreak } from './core/stats.js';
 import { aiStatus, onAiStatus, emitStatus } from './ai/client.js';
 import { openPalette } from './ui/palette.js';
 import { pushLayer, popLayer, dropLayer, initShellBehaviours, resumeTarget } from './ui/layers.js';
@@ -14,6 +15,7 @@ import { initShortcuts, clearActions } from './ui/shortcuts.js';
 import { initAiPanel, toggleAiPanel } from './ui/aipanel.js';
 import { initAssist } from './ai/assist.js';
 import { maybeOnboard } from './ui/onboarding.js';
+import { maybeBackupReminder } from './ui/reminders.js';
 import * as M from './modules/index.js';
 import { backfillRecall } from './modules/academy.js';
 
@@ -39,6 +41,11 @@ const title = (id) => { const s = SCREENS[id]; return s ? L(s.tr, s.en) : id; };
 // Every group is collapsible; the whole list scrolls while the footer stays visible.
 const POLY_LINKS = [['home', 'chart', 'Panel', 'Dashboard'], ['compare', 'grid', 'Kavram karşılaştırma', 'Concept comparison'], ['romance', 'layers', 'Romans Laboratuvarı', 'Romance Lab'], ['falsefriends', 'warn', 'Yalancı Eşler', 'False Friends'], ['etym', 'tree', 'Çok dilli etimoloji', 'Multilingual etymology'], ['professor', 'spark', 'Polyglot profesörü', 'Polyglot professor'], ['packs', 'download', 'Dil Paketi Merkezi', 'Language Pack Center']];
 const PRO_LINKS = [['phrases', 'folder', 'Kalıplar', 'Phrases'], ['compare', 'grid', 'Dört dilde aynı işlev', 'Same function, four languages'], ['studio', 'quill', 'Yazı stüdyosu', 'Writing studio']];
+async function academyToday(a) {
+  if (!LANG_ACADEMIES.includes(a.id)) return null;
+  const p = await getProfile(a.id); const today = new Date().toISOString().slice(0, 10);
+  return { n: [...(await wordStates(a.id)).values()].filter((x) => x.countedOn === today).length, target: p.daily.target, paused: p.daily.paused };
+}
 async function academySummary(a) {
   if (!LANG_ACADEMIES.includes(a.id)) return '';
   const p = await getProfile(a.id); const today = new Date().toISOString().slice(0, 10);
@@ -117,10 +124,16 @@ async function updateStatus() {
   const ac = currentAcademy(), due = await dueCards({ limit: 999 });
   const mine = LANG_ACADEMIES.includes(ac.id) ? due.filter((c) => c.lang === ac.id).length : null;
   const sum = await academySummary(ac);
+  // Daily goal: the academy's own word target, otherwise the Today screen's new-word goal.
+  const [st, at] = await Promise.all([studyStreak(), academyToday(ac)]);
+  const goalN = at ? at.n : st.newToday, goalT = at ? at.target : (state.settings.newPerDay || 10) * 2;
+  const goalPct = goalT ? Math.min(100, Math.round((100 * goalN) / goalT)) : 0;
   const t = new Date(), hh = String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
   const online = navigator.onLine !== false;
   bar.innerHTML = String(html`<span class="sb-cell"><b>${ac.code}</b> ${academyName(ac)}${sum ? ' · ' + sum : ''}</span>
     <a class="sb-cell" href="#/review${mine != null ? '/lang/' + ac.id : ''}">${L('TEKRAR', 'DUE')} <b>${mine != null ? mine : due.length}</b>${mine != null ? html` / ${due.length}` : ''}</a>
+    <a class="sb-cell" href="#/today" title="${L('Günlük hedef', 'Daily goal')}: ${goalN}/${goalT}">${L('HEDEF', 'GOAL')} <b>${at?.paused ? '—' : goalPct + '%'}</b><span class="sb-meter" aria-hidden="true"><i style="width:${at?.paused ? 0 : goalPct}%"></i></span></a>
+    <a class="sb-cell" href="#/progress" title="${L('Arka arkaya çalışılan gün', 'Consecutive study days')}">${L('SERİ', 'STREAK')} <b>${st.streak}</b> ${L('gün', 'd')}</a>
     <span class="sb-grow"></span>
     <span class="sb-cell"><span class="sb-dot ${online ? '' : 'off'}"></span>${online ? L('ÇEVRİMİÇİ', 'ONLINE') : L('ÇEVRİMDIŞI', 'OFFLINE')}</span>
     <span class="sb-cell">${hh}</span><span class="sb-cell">v${APP_VERSION}</span>`);
@@ -331,5 +344,6 @@ async function boot() {
   initShortcuts();
   updateAiState();
   maybeOnboard();
+  setTimeout(() => maybeBackupReminder().catch(() => {}), 5000);
 }
 boot();

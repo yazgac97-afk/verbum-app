@@ -2,7 +2,7 @@ import { kvGet, kvSet } from './db.js';
 
 // Global app state + bilingual text helper + settings with versioned migration.
 // L('Türkçe', 'English') returns the string for the active interface language.
-export const APP_VERSION = '0.5.4';
+export const APP_VERSION = '0.5.5';
 
 export const HOME_SECTIONS = ['continue', 'word', 'etymology', 'rhetoric', 'challenge', 'review', 'progress', 'masterclass'];
 
@@ -13,7 +13,8 @@ const DEFAULTS = {
   accent: '',                 // '' = the theme's own accent; otherwise a #rrggbb chosen in Appearance
   contrast: 'normal',         // normal | high
   fontScale: 1,               // 0.875 – 1.25
-  density: 'comfortable',     // compact | comfortable | spacious
+  density: 'comfortable',     // dense | compact | comfortable | spacious
+  termAccent: 'cyan',         // Trading Terminal themes: cyan | amber | green
   motion: 'full',             // full | reduced | off
   dailyMinutes: 15,
   dailyFormat: 'standard',
@@ -26,11 +27,12 @@ const DEFAULTS = {
   sidebar: { collapsed: false, favourites: ['today', 'lexicon', 'masterclass'], showRecents: true, closedGroups: [] },
   academy: 'tr',
   mnemo: { auto: true },
+  backupReminder: true,       // weekly reminder to export a backup (Settings → Data & backups)
   aiStrip: { collapsed: false },  // inline AI actions under each page header        // write a keyword mnemonic for every new word card (only when AI is configured)              // current study academy (tr | en | fr | it | es | ota | poly | pro); never changes `lang`
   recents: [],
   home: { order: HOME_SECTIONS.slice(), hidden: [], pinned: [] },
   shortcuts: { next: 'n', repeat: 'r', help: '?' },
-  aiPanel: { mode: 'dock', width: 400, open: false },
+  aiPanel: { mode: 'dock', width: 400, open: false, split: true },  // split: docked panel sits beside the page on unfolded / tablet widths
   ai: {
     provider: 'anthropic',
     maxTokens: 1600,
@@ -107,7 +109,7 @@ export async function setSetting(path, value, { silent = false } = {}) {
   keys.slice(0, -1).forEach((k) => { o[k] = o[k] ?? {}; o = o[k]; });
   o[keys.at(-1)] = value;
   await kvSet('settings', state.settings);
-  if (/^(theme|accent|contrast|fontScale|density|motion|lang)$/.test(path) || path.startsWith('sidebar.') || path.startsWith('type.')) applyAppearance();
+  if (/^(theme|accent|termAccent|contrast|fontScale|density|motion|lang)$/.test(path) || path.startsWith('sidebar.') || path.startsWith('type.')) applyAppearance();
   if (!silent) emit(path);
 }
 export function applyAppearance() {
@@ -116,6 +118,7 @@ export function applyAppearance() {
   root.dataset.theme = THEMES[s.theme] ? s.theme : 'graphite';
   root.dataset.contrast = s.contrast === 'high' ? 'high' : 'normal';
   root.dataset.density = s.density;
+  root.dataset.termAccent = ['cyan', 'amber', 'green'].includes(s.termAccent) ? s.termAccent : 'cyan';
   root.dataset.motion = s.motion;
   root.lang = s.lang;            // correct Turkish casing (i/İ, ı/I) in any CSS text transform
   root.style.colorScheme = t.dark ? 'dark' : 'light';

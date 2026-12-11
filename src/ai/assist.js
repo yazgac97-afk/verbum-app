@@ -4,6 +4,7 @@
 import { html, raw, $, $$, esc } from '../core/util.js';
 import { state, L, setSetting, setContext } from '../core/state.js';
 import { icon } from '../ui/components.js';
+import { canSpeak } from '../core/speech.js';
 
 const LN = { tr: 'Turkish', en: 'English', fr: 'French', it: 'Italian', es: 'Spanish', ota: 'Ottoman Turkish' };
 const q = (s) => `“${String(s).slice(0, 80)}”`;
@@ -99,6 +100,8 @@ export function actionsFor(c = state.context || {}, route = state.route || {}) {
     add('next', L('Sıradaki adım', 'Next step'), 'Looking at this screen, suggest the single most useful next step for me in the next 10 minutes.', 'tutor');
   }
   if (A.length < 3) add('today', L('Bugün ne çalışayım?', 'What should I study today?'), 'What should I study in Verbum today in 15 minutes? Suggest concrete modules and steps.', 'general');
+  // Voice tutor: spoken drill in the study language (language academies; not where the screen is already a conversation).
+  if (isLa && LN[lang] && lang !== 'tr' && !['speak', 'professor', 'placement'].includes(sec) && canSpeak()) A.push({ id: 'voice', label: L('Sesli öğretmen', 'Voice tutor'), prompt: `Start a short spoken drill in ${lname} based on this screen. Ask the first question.`, mode: 'tutor', voice: lang });
   return A;
 }
 
@@ -120,7 +123,10 @@ export function renderStrip() {
   if (anchor) { if (strip.previousElementSibling !== anchor) anchor.after(strip); }
   else if (view && strip.parentElement !== view) view.prepend(strip);
   else if (!view && strip.parentElement !== page) page.prepend(strip);
-  const shown = acts.slice(0, 6);
+  // After an answer, "why is this right?" leads; the voice tutor always keeps its slot at the end.
+  const why = acts.find((x) => x.id === 'why'), vo = acts.find((x) => x.id === 'voice');
+  const rest = acts.filter((x) => x !== why && x !== vo);
+  const shown = [...(why ? [why] : []), ...rest.slice(0, 6 - (why ? 1 : 0) - (vo ? 1 : 0)), ...(vo ? [vo] : [])];
   strip.classList.toggle('collapsed', collapsed);
   strip.innerHTML = String(html`<button class="ai-strip-tag" id="aisToggle" aria-expanded="${!collapsed}" title="${collapsed ? L('Yapay zekâ eylemlerini göster', 'Show AI actions') : L('Gizle', 'Hide')}">${icon('spark')}<span>AI</span></button>
     ${collapsed ? html`<span class="tiny muted ais-ctx">${contextSummary(c)}</span>` : html`
@@ -132,7 +138,7 @@ export function renderStrip() {
   const f = $('#aisAsk', strip);
   if (f) f.onsubmit = (e) => { e.preventDefault(); const v = $('#aisIn', strip).value.trim(); if (!v) { openAsk(''); return; } $('#aisIn', strip).value = ''; openAsk(v); };
 }
-export function runAction(a) { if (a) globalThis.verbumAsk?.(a.prompt, { mode: a.mode, label: a.label }); }
+export function runAction(a) { if (a) globalThis.verbumAsk?.(a.prompt, { mode: a.mode, label: a.label, voice: a.voice }); }
 function openAsk(text) { globalThis.verbumAsk?.(text || null); }
 
 // ── Selection bubble: select any text in a page → Explain / Translate / Ask ──
