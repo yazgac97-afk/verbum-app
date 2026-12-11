@@ -12,7 +12,7 @@ import { academy, academyName, SECTIONS, SECTION, LEVELS, langName, LANG_ACADEMI
 import { getProfile, saveProfile, wordStates, setWordState, senseKey, recordMistake, mistakes, recurring, MISTAKE_CATS } from '../academies/profile.js';
 import { langPack, freqList, pack } from '../academies/packs.js';
 import { conjugate, TENSES, PERSONS, VERBS, VERB_COMPARE, withPronoun } from '../academies/conj.js';
-import { check, parseGap, player, sayOnce, toDeck, provenance, wiktLink, ipaFor, stopAll, diffWords, diffHtml, voiceInfo } from '../academies/kit.js';
+import { check, parseGap, player, sayOnce, toDeck, provenance, wiktLink, ipaFor, stopAll, diffWords, diffHtml, voiceInfo, laBase, laCtx } from '../academies/kit.js';
 import * as S from './la-skills.js';
 import * as X from './la-more.js';
 
@@ -34,7 +34,7 @@ export async function render(el, params) {
   }
   const name = sec === 'settings' ? L('Akademi ayarları', 'Academy settings') : L(SECTION[sec].tr, SECTION[sec].en);
   globalThis.verbumCrumb?.(`${a.code} · ${name}`);
-  setContext({ label: `${academyName(a)} · ${name}`, lang });
+  laBase({ label: `${academyName(a)} · ${name}`, lang, level: prof.level, explain: prof.explain, region: lang === 'es' ? prof.region : undefined, academy: a.id, section: sec, minutes: prof.daily.minutes });
   const body = document.createElement('div');
   el.innerHTML = String(head(a, sec, prof));
   el.appendChild(body);
@@ -66,6 +66,7 @@ async function home(el, _p, { lang, prof, P }) {
   const dlg = P.dialogues.filter((d) => lvlIdx(d.lvl) <= lvlIdx(prof.level) + 1).slice(-1)[0] || P.dialogues[0];
   const mins = Math.round((due * 8 + (paused ? 0 : Math.max(0, target - learnedToday)) * 25) / 60);
   const rec = recurring(await mistakes(lang)).filter((r) => r.recurring);
+  laCtx({ text: `Level ${prof.level}${prof.levelSource === 'default' ? ' (not assessed)' : ''}. New words today ${learnedToday}/${target}${paused ? ' (paused)' : ''}. Reviews due now: ${due}; next 7 days: ${week.join(', ')}. Grammar lessons done ${gdone.length}/${P.grammar.length}. Next lesson: ${nextLesson ? nextLesson.t + ' (' + nextLesson.lvl + ')' : '-'}. Suggested listening: ${dlg ? dlg.t : '-'}. Recurring weak areas: ${rec.map((r) => r.cat).join(', ') || 'none'}.` });
   el.innerHTML = String(html`
     ${prof.levelSource === 'default' ? html`<div class="notice" style="margin-bottom:var(--s-4)">${icon('goal')}<div class="grow">${L('Seviyen henüz ölçülmedi. Kısa uyarlanabilir sınav seviyeni geçici olarak tahmin eder; istersen ayarlardan kendin seçebilirsin.', 'Your level has not been assessed. A short adaptive test gives a provisional estimate; or set it yourself in settings.')}</div><a class="btn sm primary" href="#/la/${lang}/placement">${L('Seviye sınavı', 'Placement test')}</a></div>` : ''}
     <div class="kpis">
@@ -110,6 +111,7 @@ async function discover(el, params, { lang, P }) {
     let lvl = params[1] || '', tag = params[2] || '';
     const tags = [...new Set(P.vocab.flatMap((v) => v.tags))].sort();
     const list = P.vocab.filter((v) => (!lvl || v.lvl === lvl) && (!tag || v.tags.includes(tag)));
+    laCtx({ text: list.slice(0, 80).map((v) => `${v.f} — ${v.tr} (${v.lvl})`).join('\n') });
     el.innerHTML = String(html`${tabs}<p class="small muted">${provenance('editorial')} ${L('Türkçe anlamlar Verbum editoryal içeriğidir; her kelimenin Wiktionary bağlantısı vardır.', 'Turkish meanings are Verbum editorial content; every word links to Wiktionary.')}</p>
       <div class="chips" style="margin:8px 0">${['', ...LEVELS].map((l) => html`<a class="chip ${lvl === l ? 'on' : ''}" href="#/la/${lang}/discover/curated/${l}/${tag}">${l || L('Tüm seviyeler', 'All levels')}</a>`)}</div>
       <div class="chips" style="margin-bottom:12px">${['', ...tags].map((t) => html`<a class="chip ${tag === t ? 'on' : ''}" href="#/la/${lang}/discover/curated/${lvl}/${t}">${t || L('Tüm konular', 'All topics')}</a>`)}</div>
@@ -120,6 +122,7 @@ async function discover(el, params, { lang, P }) {
     const words = freqList(lang), band = Number(params[1] || 0), size = 100, fp = pack('freq-' + lang);
     const slice = words.slice(band * size, band * size + size);
     const bands = Math.ceil(words.length / size);
+    laCtx({ text: `Frequency band ${band * size + 1}–${band * size + slice.length}: ${slice.join(', ')}` });
     el.innerHTML = String(html`${tabs}<p class="small muted">${provenance('freq')} ${fp ? html`${fp.source} · ${fp.licence} · <a href="${fp.url}" target="_blank" rel="noopener">${L('kaynak', 'source')}</a>. ${L(fp.note || '', fp.note || '')}` : ''}</p>
       <p class="small">${L('Sıklık listesi yalnız kelime biçimlerini verir; anlam, cinsiyet ve örnekler kelimeye dokununca Wiktionary’den canlı gelir. Listede çekimli biçimler ve özel adlar da bulunabilir.', 'The frequency list gives word forms only; meaning, gender and examples are fetched live from Wiktionary when you tap a word. Inflected forms and proper names can appear in the list.')}</p>
       <div class="row" style="gap:8px;align-items:center;margin:10px 0"><button class="btn sm" id="prevB" ${band <= 0 ? 'disabled' : ''}>${icon('chevleft')}${L('Önceki', 'Previous')}</button>
@@ -157,6 +160,7 @@ async function dict(el, params, { lang, P, prof }) {
   $('#df', el).onsubmit = (e) => { e.preventDefault(); const v = $('#dq', el).value.trim(); if (v) location.hash = `#/la/${lang}/dict/${encodeURIComponent(v)}`; };
   if (!q) { $('#dout', el).innerHTML = String(html`<p class="muted small">${L('Bir kelime yaz ya da Sınırsız Kelime’den seç. Sonuçlar Wiktionary’den kaynaklı gelir ve çevrimdışı kullanım için cihazda saklanır.', 'Type a word or pick one from Infinite Vocabulary. Results come from Wiktionary with attribution and are kept on the device for offline use.')}</p>`); return; }
   const out = $('#dout', el);
+  laCtx({ word: q });
   const local = P.vocab.find((v) => v.l.toLocaleLowerCase(lang) === q.toLocaleLowerCase(lang) || v.f.toLocaleLowerCase(lang) === q.toLocaleLowerCase(lang));
   out.innerHTML = String(html`${local ? localCard(local, lang, prof) : ''}<div id="wk">${spinner(L('Wiktionary’ye bakılıyor…', 'Checking Wiktionary…'))}</div>`);
   if (local) bindLocal(out, local, lang, prof);
@@ -168,6 +172,7 @@ async function dict(el, params, { lang, P, prof }) {
     ${entry?.found ? html`<div class="row" style="gap:8px;margin-top:10px"><button class="btn sm" id="wLearn">${icon('plus')}${L('Öğreniyorum — karta ekle', 'Learning — add card')}</button><button class="btn sm" id="wKnown">${icon('check')}${L('Biliyorum', 'I know it')}</button></div>` : ''}`);
   bindEntry(wk, entry, sum);
   const def = sum?.defs?.find((d) => d.src === 'wiktionary')?.def || '';
+  laCtx({ word: q, def: local?.tr || def });
   $('#wLearn', wk)?.addEventListener('click', async () => { await setWordState(lang, q, 0, { state: 'learning', src: 'wiktionary' }); await toDeck({ lang, sub: 'vocab', front: q, back: def, ref: `la:${lang}:${q}`, extra: { src: 'wiktionary', gender: sum.gender || '' } }); });
   $('#wKnown', wk)?.addEventListener('click', async () => { await setWordState(lang, q, 0, { state: 'known', src: 'wiktionary' }); toast(L('Bilinen olarak işaretlendi.', 'Marked as known.'), 'ok'); });
 }
@@ -213,6 +218,7 @@ async function words(el, params, { lang, P, prof }) {
     const v = queue[i];
     if (!v) { el.innerHTML = String(html`${drawTop()}${emptyState(L('Bu listede kelime kalmadı', 'No more words in this list'), L('Sınırsız Kelime bölümünden sıklık bantlarına ve Wiktionary kategorilerine geçebilirsin.', 'Continue with frequency bands and Wiktionary categories in Infinite Vocabulary.'), html`<a class="btn primary" href="#/la/${lang}/discover/freq">${L('Sıklık bantları', 'Frequency bands')}</a>`)}`); return; }
     const st = states.get(senseKey(lang, v.l, 0)) || {};
+    laCtx({ word: v.f, def: v.tr || '' });
     el.innerHTML = String(html`${drawTop()}
       ${count >= target && !prof.daily.paused && mode === 'new' ? html`<div class="notice ok" style="margin-bottom:10px">${icon('ok')}<div class="grow">${L('Bugünkü hedefe ulaştın. Devam edebilirsin; fazladan kelimeler yarının tekrar yükünü artırır.', 'You reached today’s target. You can continue; extra words add to tomorrow’s review load.')}</div></div>` : ''}
       <article class="card la-word la-learn" aria-live="polite">
@@ -237,6 +243,7 @@ async function words(el, params, { lang, P, prof }) {
       const box = $('#meaning', el); if (!box) return;
       if (sum && sum.defs.length) {
         meaning = sum.defs.slice(0, 3).map((d) => d.def).join(' · ');
+        laCtx({ word: v.f, def: meaning });
         box.innerHTML = String(html`<ol class="def-list small">${sum.defs.slice(0, 4).map((d) => html`<li><span class="muted">${d.pos}</span> ${d.def}</li>`)}</ol><p class="tiny muted">${L('Tanımlar Wiktionary’den (İngilizce) — Türkçe karşılık için Sözlük ekranında AI’ya sorabilirsin.', 'Definitions from Wiktionary (English) — for a Turkish gloss ask the AI from the Dictionary screen.')}</p>`);
         const m = $('#meta', el); if (m && (sum.gender || sum.ipa?.[0])) m.textContent = [sum.ipa?.[0]?.ipa, sum.gender && genderLabel(sum.gender), sum.plural && (L('çoğul ', 'pl. ') + sum.plural)].filter(Boolean).join(' · ');
       } else box.innerHTML = String(html`<p class="small muted">${entry && !entry.found ? L('Wiktionary’de bu dil için giriş bulunamadı (çekimli biçim ya da özel ad olabilir).', 'No Wiktionary entry for this language (it may be an inflected form or a name).') : L('Wiktionary’ye ulaşılamadı; çevrimdışı olabilirsin.', 'Could not reach Wiktionary; you may be offline.')}</p>`);
@@ -282,6 +289,7 @@ async function grammar(el, params, { lang, P, prof }) {
   return lessonView(el, g, lang, prof, done, P.grammar[idx + 1], false);
 }
 function lessonView(el, g, lang, prof, done, nxt, isAI) {
+  laCtx({ lesson: `${g.t} — ${g.tt} (${g.lvl})`, lessonText: `${g.body}\nExamples: ${g.ex.map(([a, b]) => a + ' = ' + b).join(' | ')}` });
   el.innerHTML = String(html`${back(lang, 'grammar', L('Dil bilgisi', 'Grammar'))}
     <article class="la-lesson"><div class="eyebrow">${g.lvl} · ${g.tt}</div><h2 lang="${lang}">${g.t}</h2>${isAI ? html`<p>${provenance('ai')} <span class="tiny muted">${L('Bu ders yapay zekâ ile üretildi ve yapısı doğrulandı; içerik editoryal olarak kontrol edilmedi.', 'This lesson was generated by AI and its structure validated; the content was not editorially reviewed.')}</span></p>` : ''}
       <div class="prose">${raw(md(g.body))}</div>
@@ -303,6 +311,7 @@ export function quiz(host, qs, lang, { cat = 'grammar', item = '', onDone } = {}
     if (k >= qs.length) { host.innerHTML = String(html`<div class="feedback ${right / qs.length >= 0.6 ? 'ok' : ''}"><div class="verdict">${right}/${qs.length}</div><p class="small">${right / qs.length >= 0.6 ? L('İyi iş.', 'Well done.') : L('Bir kez daha denemek yararlı olur; yanlışların Hata Analizi’ne kaydedildi.', 'Worth another try; your mistakes were logged in Mistake Intelligence.')}</p><button class="btn sm" id="again">${icon('refresh')}${L('Yeniden', 'Again')}</button></div>`); $('#again', host).onclick = () => { k = 0; right = 0; step(); }; onDone?.(right / qs.length); return; }
     const q = qs[k];
     const opts = q.o ? shuffle(q.o.slice()) : null;
+    exerciseCtx(`${q.q}${q.o ? ' — options: ' + q.o.join(' / ') : ''}`);
     host.innerHTML = String(html`<div class="card"><div class="tiny muted">${k + 1}/${qs.length}</div><p class="la-q" lang="${lang}">${q.q}</p>
       ${opts ? html`<div class="options">${opts.map((o, n) => html`<button class="option" data-o="${o}"><span class="key">${n + 1}</span><span lang="${lang}">${o}</span></button>`)}</div>`
         : html`<form id="qf" class="row" style="gap:8px"><input class="input grow" id="qa" lang="${lang}" autocomplete="off" autocapitalize="none" aria-label="${L('Cevabın', 'Your answer')}"><button class="btn primary">${L('Kontrol et', 'Check')}</button></form>`}
@@ -310,6 +319,7 @@ export function quiz(host, qs, lang, { cat = 'grammar', item = '', onDone } = {}
     const finish = (ok, accentOnly, given) => {
       if (ok) right++;
       else recordMistake(lang, accentOnly ? 'spelling' : q.cat || cat, item + ':' + k, `${given} → ${[].concat(q.a)[0]}`);
+      exerciseCtx(`${q.q} — my answer: ${given}`, [].concat(q.a)[0]);
       $('#fb', host).innerHTML = String(html`<div class="feedback ${ok ? 'ok' : ''}"><div class="verdict">${ok ? L('Doğru', 'Correct') : accentOnly ? L('Neredeyse — aksan/işaret hatası', 'Almost — accent/diacritic error') : L('Doğru cevap', 'Correct answer') + ': ' + [].concat(q.a)[0]}</div>${q.w ? html`<p class="small">${q.w}</p>` : ''}<button class="btn sm primary" id="nx">${L('Devam', 'Continue')}${icon('chevron')}</button></div>`);
       $('#nx', host).onclick = () => { k++; step(); }; $('#nx', host).focus();
     };
@@ -334,6 +344,7 @@ async function conj(el, params, { lang, prof }) {
   const c = conjugate(lang, inf);
   const meaning = c?.tr || verbs.find((v) => v[0] === inf)?.[1] || '';
   const showVos = lang === 'es' && prof.region !== 'es-ES';
+  if (c) laCtx({ word: c.inf, text: `${c.inf} (${meaning}); auxiliary ${c.aux}; participle ${c.pp}. ` + TENSES[lang].filter(([id]) => c.tenses[id]).slice(0, 6).map(([id, , native]) => `${native}: ${c.tenses[id].filter(Boolean).join(', ')}`).join('; ') });
   el.innerHTML = String(html`${tabs}
     <form class="search-field" id="cf" style="margin-bottom:10px">${icon('search')}<input class="input" id="cq" list="vlist" lang="${lang}" value="${inf}" aria-label="${L('Mastar', 'Infinitive')}" autocomplete="off" autocapitalize="none"><datalist id="vlist">${verbs.map(([v, t]) => html`<option value="${v}">${t}</option>`)}</datalist><button class="btn primary sm">${L('Çek', 'Conjugate')}</button></form>
     ${!c ? html`<div class="notice warn">${L('Bu mastar tanınamadı. Mastar biçimini yaz (ör. parler, finire, hablar).', 'This infinitive was not recognised. Type the infinitive form (e.g. parler, finire, hablar).')}</div>` : html`
@@ -362,6 +373,7 @@ function conjDrill(el, tabs, lang, prof) {
       if (!c?.tenses[tid]) continue; p = Math.floor(Math.random() * 6); form = c.tenses[tid][p]; if (form) break;
     }
     const t = TENSES[lang].find((x) => x[0] === tid);
+    laCtx({ word: c.inf, exercise: `Conjugate ${c.inf} for "${PERSONS[lang][p]}" in ${t[2]}` });
     el.innerHTML = String(html`${tabs}<div class="card"><div class="row between"><span class="eyebrow" lang="${lang}">${t[1]} · ${t[2]}</span><span class="small muted">${right}/${total}</span></div>
       <p class="la-q"><b lang="${lang}">${c.inf}</b> <span class="muted">(${verbs.find((v) => v[0] === c.inf)?.[1] || ''})</span> → <span lang="${lang}">${PERSONS[lang][p]}</span> …</p>
       <form id="df" class="row" style="gap:8px"><input class="input grow" id="da" lang="${lang}" autocomplete="off" autocapitalize="none" aria-label="${L('Çekimli biçim', 'Conjugated form')}"><button class="btn primary">${L('Kontrol et', 'Check')}</button></form><div id="fb"></div>
@@ -370,6 +382,7 @@ function conjDrill(el, tabs, lang, prof) {
     $('#df', el).onsubmit = (e) => {
       e.preventDefault(); const v = $('#da', el).value.trim(); if (!v) return;
       const accepted = [form, withPronoun(lang, p, form, tid)];
+      laCtx({ word: c.inf, exercise: `Conjugate ${c.inf} for "${PERSONS[lang][p]}" in ${t[2]} — my answer: ${v}`, answer: withPronoun(lang, p, form, tid) });
       const r = check(v, accepted, lang); total++; if (r.ok) right++; else recordMistake(lang, r.accentOnly ? 'spelling' : 'conj', `${c.inf}:${tid}:${p}`, `${v} → ${form}`);
       $('#fb', el).innerHTML = String(html`<div class="feedback ${r.ok ? 'ok' : ''}"><div class="verdict">${r.ok ? L('Doğru', 'Correct') : r.accentOnly ? L('Aksan hatası', 'Accent error') : L('Doğrusu', 'Correct form')}: <span lang="${lang}">${withPronoun(lang, p, form, tid)}</span></div><div class="row" style="gap:6px"><button class="btn sm" id="sy">${icon('speaker')}</button><button class="btn sm primary" id="nx">${L('Sonraki', 'Next')}${icon('chevron')}</button></div></div>`);
       $('#sy', el).onclick = () => sayOnce(withPronoun(lang, p, form, tid), lang, { region: prof.region });
@@ -399,9 +412,11 @@ async function sentences(el, params, { lang, P, prof }) {
   const step = () => {
     const s = items[k % items.length], g = parseGap(s.s);
     if (!g) { k++; return step(); }
+    laCtx({ exercise: `${g.before}____${g.after} (${s.tr}) [${g.cat}]` });
     const top = html`${tabs}<div class="row between"><span class="eyebrow">${s.lvl} · ${g.cat}</span><span class="small muted">${right}/${k}</span></div>`;
     const done = (ok, accentOnly, given) => {
       if (ok) right++; else recordMistake(lang, accentOnly ? 'spelling' : catMap(g.cat), s.s, `${given} → ${g.answer}`);
+      laCtx({ exercise: `${g.before}____${g.after} (${s.tr}) — my answer: ${given}`, answer: g.full });
       k++;
       $('#fb', el).innerHTML = String(html`<div class="feedback ${ok ? 'ok' : ''}"><div class="verdict">${ok ? L('Doğru', 'Correct') : accentOnly ? L('Aksan hatası', 'Accent error') : L('Doğrusu', 'Correct')}</div><p lang="${lang}">${g.full}</p><p class="small muted">${s.tr}</p><div class="row" style="gap:6px"><button class="btn sm" id="sy">${icon('speaker')}</button><button class="btn sm ghost" id="mk">${icon('plus')}${L('Karta ekle', 'Add card')}</button><button class="btn sm primary" id="nx">${L('Sonraki', 'Next')}${icon('chevron')}</button></div></div>`);
       $('#sy', el).onclick = () => sayOnce(g.full, lang, { region: prof.region });
@@ -430,6 +445,8 @@ async function sentences(el, params, { lang, P, prof }) {
   };
   step();
 }
+// The current exercise keeps the screen's other context (e.g. the lesson it belongs to).
+export function exerciseCtx(exercise, answer) { setContext({ ...(state.context || {}), exercise, answer }); }
 export const catMap = (c) => ({ prep: 'prep', article: 'article', conj: 'conj', aux: 'conj', agree: 'agreement', tense: 'tense', mood: 'mood', pron: 'vocab', imper: 'mood', passive: 'tense', conn: 'vocab', serestar: 'vocab', gustar: 'agreement', porpara: 'prep', refl: 'conj', periph: 'tense', punct: 'order', relative: 'order', cond: 'mood', order: 'order', inversion: 'order', hedging: 'register', connector: 'vocab', reported: 'tense' }[c] || 'vocab');
 
 export { diffWords, diffHtml, voiceInfo, player, esc };

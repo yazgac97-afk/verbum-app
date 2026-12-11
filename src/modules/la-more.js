@@ -13,7 +13,7 @@ import { getProfile, saveProfile, wordStates, recordMistake, mistakes, recurring
 import { langName, langEn, LEVELS, DECK_SUBS, deckName, VOICE } from '../academies/registry.js';
 import { pack } from '../academies/packs.js';
 import { conjugate, TENSES, PERSONS, VERBS, withPronoun } from '../academies/conj.js';
-import { sayOnce, toDeck, provenance, check, parseGap, voiceInfo, voiceTag } from '../academies/kit.js';
+import { sayOnce, toDeck, provenance, check, parseGap, voiceInfo, voiceTag, laCtx } from '../academies/kit.js';
 import { voicesFor, ttsEngine } from '../core/speech.js';
 
 const lvlIdx = (l) => Math.max(0, LEVELS.indexOf(l));
@@ -23,6 +23,7 @@ const catName = (c) => L(...(MISTAKE_CATS.find((x) => x[0] === c) || [c, c, c]).
 // ─────────────────────────── Idioms & expressions ───────────────────────────
 export async function idioms(el, params, { lang, P, prof }) {
   if (params[0] === 'quiz') return idiomQuiz(el, lang, P, prof);
+  laCtx({ text: P.idioms.map((d) => `${d.x} — ${d.tr} [${d.reg}]`).join('\n') });
   el.innerHTML = String(html`<div class="row between" style="margin-bottom:10px"><p class="small muted">${provenance('editorial')} ${L('Kayıt (register) etiketi kullanım ortamını gösterir.', 'The register label shows where an expression fits.')}</p><a class="btn sm primary" href="#/la/${lang}/idioms/quiz">${icon('goal')}${L('Kendini sına', 'Test yourself')}</a></div>
     <div class="card">${P.idioms.map((d, k) => html`<div class="list-row" style="align-items:flex-start"><button class="icon-btn" data-say="${k}" aria-label="${L('Sesli oku', 'Read aloud')}">${icon('speaker')}</button><div class="grow"><b lang="${lang}">${d.x}</b> <span class="badge c">${d.reg}</span><div class="small">${d.tr}</div>${d.lit && d.lit !== '—' ? html`<div class="tiny muted">${L('Kelimesi kelimesine', 'Literally')}: ${d.lit}</div>` : ''}<div class="small" style="margin-top:4px"><em lang="${lang}">${d.ex}</em> — <span class="muted">${d.exTr}</span></div></div><button class="icon-btn" data-card="${k}" aria-label="${L('Karta ekle', 'Add card')}">${icon('plus')}</button></div>`)}</div>`);
   $$('[data-say]', el).forEach((b) => (b.onclick = () => sayOnce(P.idioms[b.dataset.say].x, lang, { region: prof.region })));
@@ -32,6 +33,7 @@ function idiomQuiz(el, lang, P, prof) {
   let right = 0, n = 0;
   const step = () => {
     const d = pick(P.idioms), opts = shuffle([d, ...shuffle(P.idioms.filter((x) => x !== d)).slice(0, 3)]);
+    laCtx({ exercise: `What does the expression “${d.x}” mean? Options: ${opts.map((o) => o.tr).join(' / ')}` });
     el.innerHTML = String(html`<a class="btn ghost sm" href="#/la/${lang}/idioms">${icon('back')}${L('Deyimler', 'Idioms')}</a><div class="card" style="margin-top:8px"><div class="small muted">${right}/${n}</div><p class="la-q" lang="${lang}">${d.x}</p><div class="options">${opts.map((o, k) => html`<button class="option" data-k="${k}"><span class="key">${k + 1}</span>${o.tr}</button>`)}</div><div id="fb"></div></div>`);
     $$('[data-k]', el).forEach((b) => (b.onclick = () => {
       const ok = opts[b.dataset.k] === d; n++; if (ok) right++; else recordMistake(lang, 'vocab', d.x, opts[b.dataset.k].tr);
@@ -52,6 +54,7 @@ export async function etym(el, params, { lang }) {
     <h2 class="section-title">${L('Latince kök aileleri', 'Latin root families')}</h2><p class="small muted">${provenance('editorial')} ${L('Yalnız yerleşik Latince etimolojiler; her biri Wiktionary’den doğrulanabilir.', 'Only well-established Latin etyma; each can be verified on Wiktionary.')}</p>
     <div class="grid g2">${fams.map((f) => html`<div class="card"><div class="eyebrow">Lat. ${f.root} — ${f.meaning}</div>${f.words.map(([l, w, tr]) => html`<div class="small ${l === lang ? '' : 'muted'}"><span class="badge plain">${l.toUpperCase()}</span> <span lang="${l}">${w}</span> · ${tr}</div>`)}</div>`)}</div>`);
   $('#ef', el).onsubmit = (e) => { e.preventDefault(); const v = $('#eq', el).value.trim(); if (v) location.hash = `#/la/${lang}/etym/${encodeURIComponent(v)}`; };
+  laCtx(q ? { word: q } : { text: fams.map((f) => `Lat. ${f.root} (${f.meaning}): ` + f.words.map((w) => w[1]).join(', ')).join('\n') });
   if (!q) return;
   const out = $('#eo', el); out.innerHTML = String(spinner());
   const entry = await lookup(q, lang); const sum = summarize(entry);
@@ -61,6 +64,7 @@ export async function etym(el, params, { lang }) {
 
 // ─────────────────────────── Literature & culture ───────────────────────────
 export async function culture(el, params, { lang, P }) {
+  laCtx({ text: P.culture.map((c) => `${c.t}: ${c.body}`).join('\n') });
   el.innerHTML = String(html`<p class="small muted">${L('Alıntılar yalnız telif süresi dolmuş eserlerden ve eser/bölüm belirtilerek verilir. Telifli eserler için Verbum yalnız bilgi verir.', 'Quotations come only from public-domain works with their work/section cited. For copyrighted works Verbum gives information only.')}</p>
     <div class="grid g2">${P.culture.map((c) => html`<article class="card"><h3>${c.t}</h3><div class="small prose">${raw(md(c.body))}</div><div class="row" style="gap:6px;margin-top:6px">${provenance('editorial')}</div></article>`)}</div>`);
 }
@@ -70,6 +74,7 @@ export async function pro(el, params, { lang, P, prof }) {
   const cats = [...new Set(P.pro.map((p) => p.cat))];
   const cat = params[0] || '';
   const list = P.pro.filter((p) => !cat || p.cat === cat);
+  laCtx({ text: list.map((p) => `${p.x} — ${p.tr} [${p.cat}]`).join('\n') });
   el.innerHTML = String(html`<div class="chips" style="margin-bottom:10px">${['', ...cats].map((c) => html`<a class="chip ${c === cat ? 'on' : ''}" href="#/la/${lang}/pro/${c}">${c || L('Tümü', 'All')}</a>`)}<a class="chip" href="#/pro">${icon('folder')}${L('Profesyonel Dil Akademisi', 'Professional Language Academy')}</a></div>
     <div class="card">${list.map((p, k) => html`<div class="list-row" style="align-items:flex-start"><button class="icon-btn" data-say="${P.pro.indexOf(p)}" aria-label="${L('Sesli oku', 'Read aloud')}">${icon('speaker')}</button><div class="grow"><b lang="${lang}">${p.x}</b> <span class="badge c">${p.cat}</span><div class="small">${p.tr}</div><div class="small muted"><em lang="${lang}">${p.ex}</em></div></div><button class="icon-btn" data-card="${P.pro.indexOf(p)}" aria-label="${L('Karta ekle', 'Add card')}">${icon('plus')}</button></div>`)}</div>`);
   $$('[data-say]', el).forEach((b) => (b.onclick = () => sayOnce(P.pro[b.dataset.say].ex, lang, { region: prof.region })));
@@ -78,6 +83,7 @@ export async function pro(el, params, { lang, P, prof }) {
 
 // ─────────────────────────── Rhetoric ───────────────────────────
 export async function rhetoric(el, params, { lang, P }) {
+  laCtx({ text: P.rhetoric.map((r) => `${r.t}: ${r.body}`).join('\n') });
   el.innerHTML = String(html`<div class="grid g2">${P.rhetoric.map((r) => html`<article class="card"><h3>${r.t}</h3><div class="small prose">${raw(md(r.body))}</div></article>`)}</div>
     <p class="small muted" style="margin-top:10px">${L('“Örnek (Verbum)” işaretli cümleler Verbum’un kendi örnekleridir, alıntı değildir.', 'Sentences marked “Örnek (Verbum)” are Verbum’s own examples, not quotations.')} <a href="#/rhetoric">${L('Genel Retorik modülü', 'General Rhetoric module')}</a></p>`);
 }
@@ -110,10 +116,12 @@ export async function practice(el, params, { lang, P, prof }) {
   let right = 0, n = 0, streak = 0;
   const step = () => {
     const kind = pick(mix); const q = gens[kind]();
+    laCtx({ exercise: `${q.q}${q.sub ? ' (' + q.sub + ')' : ''}${q.opts ? ' — options: ' + q.opts.join(' / ') : ''}` });
     el.innerHTML = String(html`<div class="row between" style="margin-bottom:8px"><div class="chips">${focus ? html`<span class="chip on">${L('Odak', 'Focus')}: ${catName(focus)}</span><a class="chip" href="#/la/${lang}/practice">${L('Karışık', 'Mixed')}</a>` : html`<span class="chip on">${L('Karışık sınırsız pratik', 'Mixed infinite practice')}</span>`}</div><span class="small muted">${right}/${n} · ${L('seri', 'streak')} ${streak}</span></div>
       <div class="card"><div class="eyebrow">${kind}</div><p class="la-q" lang="${kind === 'reverse' ? 'tr' : lang}">${q.q}</p>${q.sub ? html`<p class="small muted">${q.sub}</p>` : ''}
         ${q.opts ? html`<div class="options">${q.opts.map((o, k) => html`<button class="option" data-k="${k}"><span class="key">${k + 1}</span><span>${o}</span></button>`)}</div>` : html`<form id="pf" class="row" style="gap:8px"><input class="input grow" id="pa" lang="${lang}" autocomplete="off" autocapitalize="none" aria-label="${L('Cevap', 'Answer')}"><button class="btn primary">${L('Kontrol et', 'Check')}</button></form>`}<div id="fb"></div></div>`);
     const fin = (ok, accentOnly, given) => {
+      laCtx({ exercise: `${q.q} — my answer: ${given}`, answer: q.a });
       n++; if (ok) { right++; streak++; } else { streak = 0; recordMistake(lang, accentOnly ? 'spelling' : { prep: 'prep', article: 'article', conj: 'conj', aux: 'conj', agree: 'agreement', tense: 'tense', mood: 'mood' }[q.cat] || q.cat || 'vocab', q.q, `${given} → ${q.a}`); }
       $('#fb', el).innerHTML = String(html`<div class="feedback ${ok ? 'ok' : ''}"><div class="verdict">${ok ? L('Doğru', 'Correct') : accentOnly ? L('Aksan hatası', 'Accent error') + ': ' + q.a : L('Doğrusu', 'Answer') + ': ' + q.a}</div>${q.note ? html`<p class="small muted">${q.note}</p>` : ''}<div class="row" style="gap:6px"><button class="btn sm" id="sy">${icon('speaker')}</button><button class="btn sm primary" id="nx">${L('Sonraki', 'Next')}${icon('chevron')}</button></div></div>`);
       $('#sy', el).onclick = () => sayOnce(q.say, lang, { region: prof.region }); $('#nx', el).onclick = step; $('#nx', el).focus();
@@ -219,6 +227,7 @@ export async function review(el, _p, { lang }) {
   const by = {};
   cards.forEach((c) => { const s = c.extra?.sub || (c.kind === 'word' ? 'vocab' : 'personal'); (by[s] ||= { n: 0, due: 0, deck: c.deck }); by[s].n++; if (!c.suspended && new Date(c.fsrs.due) <= now) by[s].due++; });
   const due = Object.values(by).reduce((a, b) => a + b.due, 0);
+  laCtx({ text: `${langName(lang)} cards: ${cards.length}, due now ${due}. Decks: ` + Object.entries(by).map(([s, v]) => `${s} ${v.n} (${v.due} due)`).join(', ') });
   el.innerHTML = String(html`<div class="kpis"><div class="kpi"><div class="l">${L('Bu dilin kartları', 'Cards in this language')}</div><div class="v">${cards.length}</div></div><div class="kpi"><div class="l">${L('Şimdi bekleyen', 'Due now')}</div><div class="v">${due}</div></div></div>
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px"><a class="btn primary" href="#/review/lang/${lang}">${icon('repeat')}${L(`${langName(lang)} tekrarını başlat`, `Review ${langName(lang)}`)}</a><a class="btn" href="#/review">${L('Tüm dilleri tekrar et', 'Review all languages')}</a><a class="btn ghost" href="#/review/browse">${L('Kart tarayıcı', 'Card browser')}</a></div>
     <div class="card">${DECK_SUBS.filter(([s]) => by[s]).map(([s]) => html`<div class="list-row"><span class="grow"><b>${deckName(lang, s)}</b><div class="small muted">${by[s].n} ${L('kart', 'cards')}</div></span><span class="badge ${by[s].due ? 'b' : 'plain'}">${by[s].due} ${L('bekliyor', 'due')}</span><a class="btn sm" href="#/review/deck/${encodeURIComponent(deckName(lang, s))}">${L('Tekrar', 'Review')}</a></div>`)}${!cards.length ? html`<p class="muted">${L('Bu dilde henüz kart yok. Kelime Akademisi’nde “Öğreniyorum”a basınca kart oluşur.', 'No cards in this language yet. “Learning” in the Vocabulary Academy creates cards.')}</p>` : ''}</div>`);
@@ -229,6 +238,7 @@ export async function notebook(el, _p, { lang, P }) {
   const [notes, states, mis] = await Promise.all([listNotes(), wordStates(lang), mistakes(lang)]);
   const mine = notes.filter((n) => (n.tags || []).includes(lang));
   const favs = [...states.values()].filter((s) => s.fav);
+  laCtx({ text: `Notes: ${mine.slice(0, 10).map((n) => (n.title || '') + ': ' + String(n.text).slice(0, 200)).join(' | ')}\nFavourite words: ${favs.map((f) => f.lemma).join(', ')}\nRecent mistakes: ${mis.slice(-15).map((m) => m.cat + ': ' + (m.detail || m.item)).join(' | ')}` });
   el.innerHTML = String(html`<div class="grid g2">
     <div class="card"><div class="eyebrow">${L('Yeni not', 'New note')}</div><form id="nf" class="stack"><input class="input" id="nt" placeholder="${L('Başlık', 'Title')}" aria-label="${L('Başlık', 'Title')}"><textarea class="input" id="nb" rows="4" lang="${lang}" aria-label="${L('Not', 'Note')}" placeholder="${L('Kural, örnek, kendi cümlen…', 'A rule, an example, your own sentence…')}"></textarea><button class="btn primary sm">${L('Kaydet', 'Save')}</button></form></div>
     <div class="card"><div class="eyebrow">${L('Favori kelimeler', 'Favourite words')}</div>${favs.length ? html`<div class="chips">${favs.map((f) => html`<a class="chip" lang="${lang}" href="#/la/${lang}/dict/${encodeURIComponent(f.lemma)}">${f.lemma}</a>`)}</div>` : html`<p class="small muted">${L('Kelime ekranında ★ ile favori ekle.', 'Add favourites with ★ on the word screen.')}</p>`}</div></div>
@@ -247,6 +257,7 @@ export async function progress(el, _p, { lang, P, prof }) {
   const ws = [...states.values()];
   const ls = {}; mine.forEach((c) => { const s = learnState(c); ls[s] = (ls[s] || 0) + 1; });
   const rec = recurring(mis);
+  laCtx({ text: `Level ${prof.level} (${prof.levelSource}). Known words ${ws.filter((s) => s.state === 'known').length}, learning ${ws.filter((s) => s.state === 'learning').length}. Reviews in 30 days: ${recent.length}, recall ${recent.length ? Math.round((ok / recent.length) * 100) : 0}% (meaningful only from 20 reviews). Card states: ${JSON.stringify(ls)}. Grammar lessons ${gdone.length}/${P.grammar.length}. Mistake categories (30 days): ${rec.map((r) => `${r.cat} ${r.n} on ${r.days} days${r.recurring ? ' RECURRING' : ''}`).join('; ') || 'none'}.` });
   const days = Array.from({ length: 14 }, (_, d) => { const day = new Date(Date.now() - (13 - d) * 864e5).toISOString().slice(0, 10); return revs.filter((r) => r.at.slice(0, 10) === day).length; });
   el.innerHTML = String(html`<div class="kpis">
       <div class="kpi"><div class="l">${L('Bilinen kelime (beyan)', 'Known words (self-reported)')}</div><div class="v">${ws.filter((s) => s.state === 'known').length}</div></div>

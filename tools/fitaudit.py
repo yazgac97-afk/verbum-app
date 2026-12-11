@@ -20,7 +20,7 @@ JS = r"""() => {
     }
     // text cut inside its own box (no ellipsis)
     const cs = getComputedStyle(e);
-    if (/(hidden|clip)/.test(cs.overflowX) && e.scrollWidth > e.clientWidth + 2 && cs.textOverflow !== 'ellipsis' && !e.matches('.progress, .bars, .graph-wrap, .flash-wrap, .chip, .seg, img, svg *') && e.children.length < 40)
+    if (/(hidden|clip)/.test(cs.overflowX) && e.scrollWidth > e.clientWidth + 2 && cs.textOverflow !== 'ellipsis' && !e.matches('.progress, .bars, .graph-wrap, .flash-wrap, .chip, .seg, .sr-only, img, svg *') && e.children.length < 40)
       out.push(['TEXT-CUT', name(e), e.scrollWidth - e.clientWidth, (e.textContent || '').trim().slice(0, 30)]);
     // element wider than its parent box (overlaps siblings) — leaf-ish elements only
     const p = e.parentElement;

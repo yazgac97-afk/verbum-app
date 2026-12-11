@@ -1,5 +1,5 @@
 import { html, raw, $, shuffle } from '../core/util.js';
-import { L, state, toast } from '../core/state.js';
+import { L, state, toast, setContext } from '../core/state.js';
 import { icon, spinner, progressBar, srcBadge } from '../ui/components.js';
 import { COURSES, listFor, TR_LISTS } from '../data/wordlists.js';
 import { lookup, summarize } from '../lexicon/lookup.js';
@@ -142,6 +142,7 @@ async function lesson(el, words, title) {
   const step = async () => {
     if (i >= words.length) return quiz(el, learned, title);
     const w = words[i];
+    setContext({ label: L('Kelime Akademisi', 'Vocabulary Academy') + ' · ' + title, word: w.word || w.w || w.front || String(w), lang: w.lang || 'tr' });
     el.innerHTML = String(html`<div class="row between"><a class="btn ghost small" href="#/academy">${icon('back')}${L('Akademi', 'Academy')}</a><span class="muted small">${title} · ${i + 1}/${words.length}</span></div>
       <div style="margin:10px 0 16px">${raw(String(progressBar(i / words.length)))}</div>
       <div class="card" id="ent">${spinner(L('Kaynaktan yükleniyor…', 'Loading from source…'))}</div>

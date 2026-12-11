@@ -2,6 +2,7 @@
 // the consolidated multilingual dashboard and the Language Pack Center (#/poly/<section>).
 import { html, raw, $, $$, md, shuffle, pick } from '../core/util.js';
 import { L, state, toast, setContext } from '../core/state.js';
+const pctx = (extra) => setContext({ ...(state.context || {}), text: undefined, ...extra });
 import { icon, spinner } from '../ui/components.js';
 import { db } from '../core/db.js';
 import { ai, aiReady, AIError } from '../ai/client.js';
@@ -44,6 +45,7 @@ async function home(el) {
     const rec = l === 'tr' ? [] : recurring(await mistakes(l)).filter((r) => r.recurring);
     rows.push({ l, cards: mine.length, due: mine.filter((c) => !c.suspended && new Date(c.fsrs.due) <= now).length, revs: revlog.filter((r) => cardLang.get(r.card) === l && new Date(r.at).getTime() >= since).length, known: ws.filter((s) => s.state === 'known').length, learning: ws.filter((s) => s.state === 'learning').length, level: prof?.level || '—', src: prof?.levelSource, rec: rec.length });
   }
+  pctx({ text: rows.map((r) => `${r.l}: level ${r.level}, cards ${r.cards}, due ${r.due}, reviews 30d ${r.revs}, known ${r.known}, learning ${r.learning}, recurring weak spots ${r.rec}`).join('\n') });
   const tot = rows.reduce((a, r) => ({ cards: a.cards + r.cards, due: a.due + r.due, revs: a.revs + r.revs }), { cards: 0, due: 0, revs: 0 });
   el.innerHTML = String(html`<div class="kpis"><div class="kpi"><div class="l">${L('Tüm kartlar', 'All cards')}</div><div class="v">${tot.cards}</div></div><a class="kpi" href="#/review"><div class="l">${L('Bekleyen tekrar (tüm diller)', 'Due (all languages)')}</div><div class="v">${tot.due}</div></a><div class="kpi"><div class="l">${L('30 günde tekrar', 'Reviews, 30 days')}</div><div class="v">${tot.revs}</div></div></div>
     <div class="md-table-wrap"><table class="md-table"><thead><tr><th>${L('Dil', 'Language')}</th><th>${L('Seviye', 'Level')}</th><th>${L('Kart', 'Cards')}</th><th>${L('Bekleyen', 'Due')}</th><th>${L('30 gün tekrar', 'Reviews 30d')}</th><th>${L('Bilinen / öğrenilen', 'Known / learning')}</th><th>${L('Tekrarlayan zayıflık', 'Recurring weak spots')}</th><th></th></tr></thead>
@@ -56,6 +58,7 @@ async function compare(el, params, P) {
   let q = params[0] || '';
   const draw = () => {
     const list = P.concepts.filter((c) => !q || c.slice(0, 5).join(' ').toLocaleLowerCase('tr').includes(q.toLocaleLowerCase('tr')));
+    pctx({ text: list.slice(0, 40).map((c) => `${c[0]}: EN ${c[1]} | FR ${c[2]} | IT ${c[3]} | ES ${c[4]} — ${c[5]}`).join('\n') });
     $('#ct', el).innerHTML = String(html`<table class="md-table"><thead><tr><th>Türkçe</th><th>English</th><th>Français</th><th>Italiano</th><th>Español</th></tr></thead><tbody>${list.map((c, k) => html`<tr><td><b>${c[0]}</b></td>${[1, 2, 3, 4].map((i) => html`<td><button class="linkish" data-say="${P.concepts.indexOf(c)}:${i}" lang="${LC[i]}">${c[i]}</button></td>`)}</tr><tr class="sub"><td colspan="5" class="tiny muted">${c[5]}</td></tr>`)}</tbody></table>`);
     $$('[data-say]', el).forEach((b) => (b.onclick = () => { const [r, i] = b.dataset.say.split(':').map(Number); sayOnce(P.concepts[r][i].replace(/\s*\(.*?\)/g, ''), LC[i]); }));
   };
@@ -67,6 +70,7 @@ async function compare(el, params, P) {
 
 async function romance(el, params, P) {
   const t = P.tables.find((x) => x.id === params[0]) || null;
+  pctx({ text: t ? `${t.t}\n${t.cols.join(' | ')}\n${t.rows.map((r) => r.join(' | ')).join('\n')}\n${t.note}` : P.tables.map((x) => x.t + ': ' + x.note).join('\n') });
   if (!t) {
     el.innerHTML = String(html`<p class="small">${L('Fransızca, İtalyanca ve İspanyolcayı birlikte öğrenmek, ortak Latince kökeni ve sistematik farkları görünce hızlanır. Her tablo bir dil bilgisi alanını üç dilde yan yana koyar.', 'Learning French, Italian and Spanish together speeds up once you see their shared Latin origin and systematic differences. Each table puts one area side by side in all three.')}</p>
       <div class="grid g2">${P.tables.map((x) => html`<a class="card hover" href="#/poly/romance/${x.id}"><b>${x.t}</b><div class="small muted">${x.note}</div></a>`)}<a class="card hover" href="#/la/fr/conj/compare"><b>${L('Fiil çekimi karşılaştırması', 'Verb conjugation comparison')}</b><div class="small muted">${L('Aynı fiil üç dilde, canlı çekim motoruyla.', 'The same verb in three languages, from the live conjugation engine.')}</div></a></div>
@@ -91,12 +95,14 @@ async function falsefriends(el, params, P) {
   }
   const lf = params[0] || '';
   const list = ff.filter((f) => !lf || f[1] === lf);
+  pctx({ text: list.map((f) => `${f[1]} ${f[0]} looks like ${f[2]} but means ${f[3]}${f[4] !== '—' ? '; use ' + f[4] : ''}`).join('\n') });
   el.innerHTML = String(html`<div class="row between" style="margin-bottom:10px;flex-wrap:wrap;gap:8px"><div class="chips">${['', 'fr', 'it', 'es'].map((l) => html`<a class="chip ${lf === l ? 'on' : ''}" href="#/poly/falsefriends/${l}">${l ? langName(l) : L('Tümü', 'All')}</a>`)}</div><a class="btn sm primary" href="#/poly/falsefriends/quiz">${icon('goal')}${L('Sına', 'Quiz')}</a></div>
     <div class="card">${list.map((f) => html`<div class="list-row" style="align-items:flex-start"><span class="badge">${f[1].toUpperCase()}</span><div class="grow"><b lang="${f[1]}">${f[0]}</b> <span class="small muted">≠ ${f[2]}</span><div class="small">${f[3]}</div>${f[4] !== '—' ? html`<div class="tiny muted">${L('Doğrusu', 'Use instead')}: ${f[4]}</div>` : ''}${f[5] ? html`<div class="tiny muted">${f[5]}</div>` : ''}</div><button class="icon-btn" data-card="${ff.indexOf(f)}" aria-label="${L('Karta ekle', 'Add card')}">${icon('plus')}</button></div>`)}</div>`);
   $$('[data-card]', el).forEach((b) => (b.onclick = () => { const f = ff[b.dataset.card]; toDeck({ lang: f[1], sub: 'vocab', front: `${f[0]} (≠ ${f[2]})`, back: `${f[3]}${f[4] !== '—' ? '\n→ ' + f[4] : ''}`, ref: `poly:ff:${f[1]}:${f[0]}` }); }));
 }
 
 async function etym(el, _p, P) {
+  pctx({ text: P.etym.map((f) => `Lat. ${f.root} (${f.meaning}): ` + f.words.map((w) => `${w[0]} ${w[1]}`).join(', ')).join('\n') });
   el.innerHTML = String(html`<p class="small muted">${provenance('editorial')} ${L('Yalnız yerleşik Latince etimolojiler. Daha ayrıntılı köken zinciri için kelimeyi Etimoloji Atlası’nda ya da ilgili akademinin Etimoloji bölümünde ara (Wiktionary verisi).', 'Only well-established Latin etyma. For a detailed origin chain search the word in the Etymology Atlas or the academy’s Etymology section (Wiktionary data).')}</p>
     <div class="grid g2">${P.etym.map((f) => html`<div class="card"><div class="eyebrow">Lat. ${f.root} — ${f.meaning}</div>${f.words.map(([l, w, tr]) => html`<div class="list-row"><span class="badge plain">${l.toUpperCase()}</span><span class="grow"><b lang="${l}">${w}</b> <span class="small muted">${tr}</span></span>${l === 'tr' ? '' : html`<a class="icon-btn sm" href="#/la/${l}/etym/${encodeURIComponent(w.split(' ')[0])}" aria-label="${L('Kökeni aç', 'Open origin')}">${icon('tree')}</a>`}</div>`)}</div>`)}</div>`);
 }

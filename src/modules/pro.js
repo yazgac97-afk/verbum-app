@@ -32,6 +32,7 @@ async function phrases(el, params, all) {
   const lf = params[0] || '', cf = params[1] || '';
   const list = all.filter((p) => (!lf || p.lang === lf) && (!cf || p.cat === cf));
   const cats = [...new Set(all.map((p) => p.cat))];
+  setContext({ ...(state.context || {}), text: list.slice(0, 60).map((p) => `[${p.lang}] ${p.x} — ${p.tr} (${p.cat})`).join('\n') });
   el.innerHTML = String(html`<p class="small muted">${provenance('editorial')} ${L('Kalıplar ilgili akademilerin paketlerinden gelir; her biri sesli dinlenip karta dönüştürülebilir.', 'Phrases come from each academy’s pack; each can be played and turned into a card.')}</p>
     <div class="chips" style="margin:8px 0">${['', ...LANG_ACADEMIES].map((l) => html`<a class="chip ${lf === l ? 'on' : ''}" href="#/pro/phrases/${l}/${cf}">${l ? langName(l) : L('Tüm diller', 'All languages')}</a>`)}</div>
     <div class="chips" style="margin-bottom:10px">${['', ...cats].map((c) => html`<a class="chip ${cf === c ? 'on' : ''}" href="#/pro/phrases/${lf}/${c}">${c ? L(...(CAT[c] || [c, c])) : L('Tüm alanlar', 'All areas')}</a>`)}</div>
@@ -42,6 +43,7 @@ async function phrases(el, params, all) {
 
 async function compare(el, params, all) {
   const cats = [...new Set(all.map((p) => p.cat))];
+  setContext({ ...(state.context || {}), text: all.slice(0, 80).map((p) => `[${p.lang}] ${p.x} — ${p.tr} (${p.cat})`).join('\n') });
   el.innerHTML = String(html`<p class="small">${L('Aynı iletişim işlevi için dört dilin kalıpları yan yana: e-posta, toplantı, itiraz, finans terimleri…', 'Phrases for the same communicative function side by side in four languages: email, meetings, objections, finance terms…')}</p>
     ${cats.map((c) => html`<h2 class="section-title">${L(...(CAT[c] || [c, c]))}</h2><div class="grid g2">${LANG_ACADEMIES.map((l) => { const ps = all.filter((p) => p.lang === l && p.cat === c); return ps.length ? html`<div class="card"><div class="eyebrow">${langName(l)}</div>${ps.map((p) => html`<div class="small" style="margin-bottom:6px"><b lang="${l}">${p.x}</b> — <span class="muted">${p.tr}</span></div>`)}</div>` : ''; })}</div>`)}`);
 }

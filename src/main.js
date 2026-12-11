@@ -12,6 +12,7 @@ import { openPalette } from './ui/palette.js';
 import { pushLayer, popLayer, dropLayer, initShellBehaviours, resumeTarget } from './ui/layers.js';
 import { initShortcuts, clearActions } from './ui/shortcuts.js';
 import { initAiPanel, toggleAiPanel } from './ui/aipanel.js';
+import { initAssist } from './ai/assist.js';
 import { maybeOnboard } from './ui/onboarding.js';
 import * as M from './modules/index.js';
 import { backfillRecall } from './modules/academy.js';
@@ -226,6 +227,7 @@ async function renderShell() {
   });
   document.addEventListener('click', (e) => { if (!e.target.closest('.ac-switch')) closeAcMenu(); });
   initAiPanel($('#aiPanel'));
+  initAssist();
 }
 
 function togglePin(id) {

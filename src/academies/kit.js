@@ -1,7 +1,7 @@
 // Shared building blocks of the language academies: answer checking, diffs, one shared audio
 // player (no overlapping speech), card helpers and small UI pieces.
 import { html, esc } from '../core/util.js';
-import { L, state, toast } from '../core/state.js';
+import { L, state, toast, setContext } from '../core/state.js';
 import { icon } from '../ui/components.js';
 import { ttsEngine, voicesFor, stopSpeaking } from '../core/speech.js';
 import { addCard } from '../srs/srs.js';
@@ -177,3 +177,9 @@ export function provenance(kind, extra = '') {
 export const wiktLink = (word, lang) => `https://en.wiktionary.org/wiki/${encodeURIComponent(String(word).replace(/ /g, '_'))}#${{ en: 'English', fr: 'French', it: 'Italian', es: 'Spanish', tr: 'Turkish' }[lang] || ''}`;
 export const ipaFor = (ipa, lang, region) => (lang === 'es' && region && region !== 'es-ES' ? String(ipa || '').replace(/θ/g, 's') : ipa || '');
 export { esc };
+
+// ── AI context for academy screens: a base (academy, level, explanation language) set once per
+// render, plus whatever the section shows (word, lesson, exercise, text). Read by the AI strip/panel.
+let ctxBase = {};
+export function laBase(base) { ctxBase = base; setContext({ ...base }); }
+export function laCtx(extra = {}) { setContext({ ...ctxBase, ...extra }); }

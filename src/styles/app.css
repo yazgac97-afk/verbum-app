@@ -1243,3 +1243,20 @@ body.sb-collapsed .ac-menu { left: 4px; right: auto; width: 260px; }
   [data-theme^='terminal'] .main { display: flex; flex-direction: column; min-height: 100vh; }
   [data-theme^='terminal'] .main .page { flex: 1; }
 }
+
+/* ── AI everywhere: inline strip + selection bubble ── */
+.ai-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin: 0 0 var(--s-4); padding: 6px 8px; border: var(--bw) solid var(--line); border-radius: var(--r-lg); background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
+.ai-strip.collapsed { display: inline-flex; padding: 3px 8px 3px 4px; background: transparent; }
+.ai-strip-tag { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border: 0; border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent-text); font-weight: 700; font-size: var(--t-xs); cursor: pointer; }
+.ai-strip-tag svg.i { width: 14px; height: 14px; }
+.ais-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.ais-act { cursor: pointer; }
+.ais-ask { display: flex; gap: 4px; flex: 1 1 220px; min-width: 0; }
+.ais-ask .input { flex: 1; min-width: 0; }
+.ais-ctx { display: inline-flex; align-items: center; gap: 4px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ais-ctx svg.i { width: 12px; height: 12px; flex: none; }
+@media (max-width: 599px) { .ais-ctx { display: none; } .ai-strip:not(.collapsed) .ais-acts { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; width: 100%; } .ais-act { flex: none; } }
+.ai-sel { position: fixed; z-index: 60; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: var(--r-lg); background: var(--ink); color: var(--bg); box-shadow: var(--shadow-lg); }
+.ai-sel > svg.i { width: 14px; height: 14px; margin: 0 4px; color: var(--accent); }
+.ai-sel button { border: 0; background: none; color: inherit; font: 600 var(--t-xs)/1 var(--sans); padding: 7px 9px; border-radius: var(--r-md); cursor: pointer; min-height: 30px; }
+.ai-sel button:hover, .ai-sel button:focus-visible { background: color-mix(in srgb, var(--bg) 18%, transparent); }

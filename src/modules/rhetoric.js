@@ -1,5 +1,5 @@
 import { html, raw, $ } from '../core/util.js';
-import { L } from '../core/state.js';
+import { L, setContext } from '../core/state.js';
 import { icon, srcBadge } from '../ui/components.js';
 import { CLASSICAL, DEVICES, TRANSFORMS } from '../data/curriculum.js';
 import { runAI, configureAI } from './shared.js';
@@ -43,6 +43,7 @@ const GROUPS = [
 
 function device(el, id) {
   const d = DEVICES.find((x) => x.id === id) || DEVICES[0];
+  setContext({ label: L('Retorik', 'Rhetoric') + ' · ' + d.name, lesson: `${d.name} (${d.trName})`, lessonText: L(d.tr, d.en) });
   el.innerHTML = String(html`<a class="btn ghost small" href="#/rhetoric">${icon('back')}${L('Retorik', 'Rhetoric')}</a>
     <div class="hero"><div class="caps">${d.trName}</div><h1>${d.name}</h1><p class="lede">${L(d.tr, d.en)}</p>${srcBadge('C')}</div>
     <div class="row"><button class="btn" data-a="lesson">${L('Tam ders', 'Full lesson')}</button><button class="btn" data-a="examples">${L('TR/EN örnekler', 'TR/EN examples')}</button><button class="btn" data-a="spot">${L('Bul bakalım (alıştırma)', 'Spot it (exercise)')}</button><button class="btn" data-a="challenge">${L('Konuşma görevi', 'Speaking challenge')}</button><button class="btn" id="card">${icon('bookmark')}${L('Kart yap', 'Make a card')}</button></div>

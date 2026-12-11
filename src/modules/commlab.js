@@ -1,7 +1,7 @@
 import { html, $ } from '../core/util.js';
 import { aiReady, currentProvider, PROVIDERS } from '../ai/client.js';
 import { configureAI } from './shared.js';
-import { L, toast } from '../core/state.js';
+import { L, toast, setContext } from '../core/state.js';
 import { icon } from '../ui/components.js';
 import { SCENARIOS } from '../data/curriculum.js';
 import { roleplay, MODES } from './roleplay.js';
@@ -27,6 +27,7 @@ const CATS = [['all', 'Tümü', 'All'], ['social', 'Sosyal', 'Social'], ['profes
 const CAT_OF = { 'first-meeting': 'social', 'small-talk': 'social', humour: 'social', group: 'social', networking: 'professional', interview: 'professional', negotiation: 'professional', difficult: 'difficult', disagreement: 'difficult', refusal: 'difficult', 'hard-question': 'difficult', intellectual: 'intellectual' };
 
 function brief(el, s) {
+  setContext({ label: L('İletişim Laboratuvarı', 'Communication Lab') + ' · ' + L(s.tr, s.en), lesson: L(s.tr, s.en), lessonText: `${L(s.bgTr, s.bgEn)}\n${L(s.goalTr, s.goalEn)}` });
   el.innerHTML = String(html`<a class="btn ghost small" href="#/commlab">${icon('back')}${L('Laboratuvar', 'Lab')}</a>
     <div class="hero"><h1>${L(s.tr, s.en)}</h1></div>
     <div class="card"><p>${L(s.bgTr, s.bgEn)}</p><p><strong>${L('Hedef:', 'Objective:')}</strong> ${L(s.goalTr, s.goalEn)}</p><p><strong>${L('Karşındaki:', 'Interlocutor:')}</strong> ${L(s.who.tr, s.who.en)}</p>

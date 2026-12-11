@@ -1,7 +1,7 @@
 import { html, raw, $, esc } from '../core/util.js';
 import { aiJSON, aiReady } from '../ai/client.js';
 import { configureAI } from './shared.js';
-import { L, toast } from '../core/state.js';
+import { L, toast, setContext } from '../core/state.js';
 import { icon, srcBadge } from '../ui/components.js';
 import { PERSUASION_TOPICS } from '../data/curriculum.js';
 import { YES } from '../data/masterclass-yes.js';
@@ -23,6 +23,7 @@ export async function render(el, params) {
 function topic(el, id) {
   const t = PERSUASION_TOPICS.find((x) => x[0] === id) || PERSUASION_TOPICS[0];
   const chs = (MAP[id] || []).map((n) => YES[n - 1]);
+  setContext({ label: L('İkna', 'Persuasion') + ' · ' + L(t[1], t[2]), lesson: L(t[1], t[2]) });
   el.innerHTML = String(html`<a class="btn ghost small" href="#/persuasion">${icon('back')}${L('İkna', 'Persuasion')}</a>
     <div class="hero"><h1>${L(t[1], t[2])}</h1></div>
     ${chs.length ? html`<div class="section-title"><h3>${L('Kitabındaki bölümler', 'Chapters in your book')}</h3>${srcBadge('B')}</div>

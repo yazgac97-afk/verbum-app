@@ -10,7 +10,7 @@ import { lookup, summarize } from '../lexicon/lookup.js';
 import { saveNote } from '../core/notebook.js';
 import { recordMistake, mistakes, recurring, MISTAKE_CATS } from '../academies/profile.js';
 import { langName, langEn, LEVELS } from '../academies/registry.js';
-import { player, sayOnce, stopAll, check, diffWords, diffHtml, toDeck, provenance, ipaFor, voiceInfo, norm } from '../academies/kit.js';
+import { player, sayOnce, stopAll, check, diffWords, diffHtml, toDeck, provenance, ipaFor, voiceInfo, norm, laCtx } from '../academies/kit.js';
 import { recognitionSupport, isAndroidApp } from '../core/speech.js';
 
 const lvlIdx = (l) => Math.max(0, LEVELS.indexOf(l));
@@ -26,11 +26,13 @@ export async function listen(el, params, { lang, P, prof }) {
   const id = params[0];
   const d = P.dialogues.find((x) => x.id === id);
   if (!d) {
+    laCtx({ text: 'Dialogues: ' + P.dialogues.map((x) => `${x.t} (${x.lvl})`).join('; ') + '. Reading texts: ' + P.reading.map((r) => `${r.t} (${r.lvl})`).join('; ') });
     el.innerHTML = String(html`${tabs}<p class="small muted">${L('Tüm sesler cihazın sentetik konuşma motoruyla okunur (insan kaydı değildir).', 'All audio is read by the device’s synthetic speech engine (not human recordings).')} ${voiceInfo(lang, prof.region).text}</p>
       <div class="card">${P.dialogues.map((x) => html`<a class="list-row" href="${base}/${x.id}"><span class="grow"><b lang="${lang}">${x.t}</b><div class="small muted">${x.tt} · ${x.lines.length} ${L('replik', 'lines')}</div></span><span class="badge">${x.lvl}</span></a>`)}</div>
       <h2 class="section-title">${L('Okuma metinleri (sesli)', 'Reading texts (audio)')}</h2><div class="card">${P.reading.map((r) => html`<a class="list-row" href="#/la/${lang}/reading/${r.id}"><span class="grow"><b lang="${lang}">${r.t}</b></span><span class="badge">${r.lvl}</span></a>`)}</div>`);
     return;
   }
+  laCtx({ lesson: `${d.t} — ${d.tt} (${d.lvl})`, lessonText: d.lines.map(([who, t, tr]) => `${who}: ${t} (${tr})`).join('\n') + (d.note ? '\nNote: ' + d.note : '') });
   el.innerHTML = String(html`<a class="btn ghost sm" href="${base}">${icon('back')}${L('Dinleme', 'Listening')}</a>
     <h2 lang="${lang}">${d.t} <span class="muted small">· ${d.tt} · ${d.lvl}</span></h2>
     <div id="pl"></div>
@@ -52,6 +54,7 @@ function dictation(el, tabs, lang, P, prof, srcId) {
   const step = () => {
     stopAll();
     const item = pool[k % pool.length]; plays = 0;
+    laCtx({ exercise: 'Dictation: I am writing down a sentence I hear (the text stays hidden until I check).' });
     el.innerHTML = String(html`${tabs}<div class="card"><div class="row between"><span class="eyebrow">${L('Dikte', 'Dictation')} · ${item.lvl}</span>
       <label class="lswitch"><input type="checkbox" id="strict" ${strict ? 'checked' : ''}><span>${L('Aksanlar zorunlu', 'Accents required')}</span></label></div>
       <div class="row" style="gap:8px;margin:10px 0;flex-wrap:wrap"><button class="btn primary" id="play">${icon('play')}${L('Dinle', 'Listen')}</button><button class="btn" id="slow">${icon('play')}${L('Yavaş', 'Slow')} 0.6×</button><span class="tiny muted" id="pc"></span></div>
@@ -65,6 +68,7 @@ function dictation(el, tabs, lang, P, prof, srcId) {
     $('#chk', el).onclick = () => {
       const typed = $('#dt', el).value.trim(); if (!typed) { toast(L('Önce duyduğunu yaz.', 'Type what you heard first.'), 'warn'); return; }
       const d = diffWords(typed, item.t, lang);
+      laCtx({ exercise: `Dictation — I wrote: ${typed}`, answer: item.t + (item.tr ? ' (' + item.tr + ')' : '') });
       const okAll = d.wrong === 0 && (strict ? d.accents === 0 : true) && !d.tokens.some((t) => t.kind === 'extra');
       if (d.accents) recordMistake(lang, 'spelling', item.t, `${d.accents} aksan`);
       if (d.wrong) recordMistake(lang, 'vocab', item.t, typed);
@@ -87,6 +91,7 @@ export async function pron(el, params, { lang, P, prof }) {
       <div class="card" style="margin-top:10px">${P.pron.map((x) => html`<a class="list-row" href="#/la/${lang}/pron/${x.id}"><span class="grow"><b lang="${lang}">${x.t}</b><div class="small muted">${x.tt}</div></span><span class="tiny muted">${x.items.length} · ${x.pairs.length} ${L('çift', 'pairs')}</span></a>`)}</div>`);
     return;
   }
+  laCtx({ lesson: `${t.t} — ${t.tt}`, lessonText: `${t.body}\nWords: ${t.items.map(([w, ipa, tr]) => `${w} /${ipa}/ = ${tr}`).join('; ')}\nMinimal pairs: ${t.pairs.map((p) => p.join('/')).join(', ')}` });
   el.innerHTML = String(html`<a class="btn ghost sm" href="#/la/${lang}/pron">${icon('back')}${L('Telaffuz', 'Pronunciation')}</a>
     <h2 lang="${lang}">${t.t} <span class="muted small">· ${t.tt}</span></h2><div class="prose">${raw(md(t.body))}</div>
     <p class="tiny muted">${voiceInfo(lang, prof.region).text} · ${L('İnsan kaydı değildir.', 'Not a human recording.')}</p>
@@ -206,6 +211,7 @@ export async function translate(el, params, { lang, P, prof }) {
     const it = items[k % items.length];
     const src = dir === 'to' ? it.src : it.ref[0], refs = dir === 'to' ? it.ref : [it.src];
     const tl = dir === 'to' ? lang : 'tr';
+    laCtx({ exercise: `Translate into ${dir === 'to' ? langEn(lang) : 'Turkish'}: ${src}` });
     el.innerHTML = String(html`${tabs}<div class="card"><div class="row between"><span class="eyebrow">${it.lvl}</span><span class="tiny muted">${k + 1}/${items.length}</span></div>
       <p class="la-q" lang="${dir === 'to' ? 'tr' : lang}">${src}</p>
       <textarea class="input" id="ta" rows="3" lang="${tl}" aria-label="${L('Çevirin', 'Your translation')}" placeholder="${L('Çevirini yaz…', 'Write your translation…')}"></textarea>
@@ -213,6 +219,7 @@ export async function translate(el, params, { lang, P, prof }) {
     $('#skip', el).onclick = () => { k++; step(); };
     $('#chk', el).onclick = async () => {
       const v = $('#ta', el).value.trim(); if (!v) return;
+      laCtx({ exercise: `Translate into ${dir === 'to' ? langEn(lang) : 'Turkish'}: ${src} — my translation: ${v}`, answer: refs.join(' | ') });
       const r = check(v, refs, tl);
       const fb = $('#fb', el);
       const refsHtml = html`<div class="small"><b>${L('Kabul edilen çeviriler', 'Accepted translations')}:</b><ul>${refs.map((x) => html`<li lang="${tl}">${x}</li>`)}</ul>${it.note ? html`<p class="muted">${it.note}</p>` : ''}</div>`;
@@ -250,6 +257,7 @@ export async function reading(el, params, { lang, P, prof }) {
     return;
   }
   let mode = sessionStorage.getItem('vread') || 'bi'; // bi | hide | immersion
+  laCtx({ text: `${r.t} (${r.lvl})\n` + r.paras.map(([a]) => a).join('\n'), title: r.t });
   const draw = () => {
     stopAll();
     el.innerHTML = String(html`<a class="btn ghost sm" href="#/la/${lang}/reading">${icon('back')}${L('Okuma', 'Reading')}</a>

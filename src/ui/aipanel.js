@@ -7,10 +7,13 @@ import { ai, aiJSON, aiReady, AIError } from '../ai/client.js';
 import { askBooks, listBooks } from '../books/library.js';
 import { addCard } from '../srs/srs.js';
 import { saveNote } from '../core/notebook.js';
+import { actionsFor } from '../ai/assist.js';
 
 // Context-aware AI Mentor panel (spec §9). Dock / float / resize / collapse / focus; bottom sheet on
 // phones. Knows the current word, lesson, book passage or exercise through state.context.
 const MODES = [
+  ['general', 'Genel sohbet', 'General chat', 'A helpful, knowledgeable assistant. The user may ask about the screen or about anything else; use the screen context only when it is relevant to the question.'],
+  ['tutor', 'Dil öğretmeni', 'Language tutor', 'A patient language teacher for a Turkish-speaking adult: explanations in the reply language, examples in the target language with translations, brief corrections of the learner\'s mistakes, adapted to the learner\'s level. In interactive drills ask one question at a time and wait.'],
   ['lexicographer', 'Sözlükçü', 'Lexicographer', 'Detailed dictionary-style analysis of words: senses, register, collocations, near-synonyms, common mistakes.'],
   ['etymologist', 'Etimolog', 'Etymologist', 'Historical origin and development of words. Never invent; give confidence levels and say what should be checked in a dictionary.'],
   ['rhetorician', 'Retorikçi', 'Rhetorician', 'Persuasive and stylistic analysis of language; names devices precisely.'],
@@ -20,7 +23,7 @@ const MODES = [
   ['scholar', 'Kitap uzmanı', 'Book scholar', 'Answers from the user\'s uploaded books with citations.'],
 ];
 
-let root = null, history = [], useCtx = true, mode = null;
+let root = null, history = [], useCtx = true, mode = null, ctl = null;
 const HKEY = 'panel:history';
 
 export const aiPanelState = () => ({ open: !!root && !root.hidden, focus: !!root?.classList.contains('focus') });
@@ -38,21 +41,22 @@ export async function initAiPanel(el) {
 export function toggleAiPanel(prompt) { if (aiPanelState().open && !prompt) closePanel(); else openPanel(prompt); }
 let panelLayer = null;
 const isSheet = () => matchMedia('(max-width: 599px)').matches || root?.classList.contains('focus');
-export function openPanel(prompt) {
+export function openPanel(prompt, opts = {}) {
   if (!root) return;
+  if (opts.mode && MODES.some((m) => m[0] === opts.mode)) { mode = opts.mode; const sel = $('#apMode', root); if (sel) sel.value = mode; }
   const wasHidden = root.hidden;
   root.hidden = false;
   if (wasHidden && isSheet() && !panelLayer) panelLayer = pushLayer(() => { panelLayer = null; closePanel(true); }, 'ai');
   setSetting('aiPanel.open', true, { silent: true });
   applyMode(); drawCtx();
   if (!prompt) drawBody();
-  if (prompt) send(prompt); else setTimeout(() => $('#apIn', root)?.focus(), 50);
+  if (prompt) send(prompt, opts.label); else setTimeout(() => $('#apIn', root)?.focus(), 50);
 }
 export function closePanel(fromHistory) {
   if (!root) return; root.hidden = true; root.classList.remove('focus'); setSetting('aiPanel.open', false, { silent: true });
   if (panelLayer && fromHistory !== true) { const l = panelLayer; panelLayer = null; popLayer(l); }
 }
-globalThis.verbumAsk = (prompt) => openPanel(prompt);
+globalThis.verbumAsk = (prompt, opts) => openPanel(prompt || undefined, opts || {});
 
 function applyMode() {
   const m = state.settings.aiPanel.mode;
@@ -82,6 +86,7 @@ function draw() {
       <div class="composer">
         <textarea class="input" id="apIn" rows="1" placeholder="${L('Sor… (Enter gönderir)', 'Ask… (Enter sends)')}" aria-label="${L('Mesaj', 'Message')}"></textarea>
         <button class="btn primary" id="apSend" aria-label="${L('Gönder', 'Send')}" title="${L('Gönder', 'Send')}">${icon('up')}</button>
+        <button class="btn" id="apStop" hidden aria-label="${L('Durdur', 'Stop')}" title="${L('Durdur', 'Stop')}">${icon('stop')}</button>
       </div>
       <div class="row between tiny muted" style="margin-top:6px"><button class="btn ghost sm" id="apClear">${icon('trash')}<span>${L('Temizle', 'Clear')}</span></button><a href="#/aisettings">${L('Yapay Zekâ Ayarları', 'AI Settings')}</a></div>
     </div>`);
@@ -89,6 +94,7 @@ function draw() {
   $('#apMode', root).onchange = (e) => { mode = e.target.value; drawCtx(); };
   $$h('[data-pm]').forEach((b) => (b.onclick = () => { setSetting('aiPanel.mode', b.dataset.pm, { silent: true }); applyMode(); }));
   $('#apSend', root).onclick = () => send();
+  $('#apStop', root).onclick = () => ctl?.abort();
   $('#apIn', root).addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
   $('#apClear', root).onclick = async () => { history = []; await persist(); drawBody(); };
   // Resize (dock mode)
@@ -122,8 +128,16 @@ function ctxItems(all = false) {
   if (c.passage) items.push(['passage', `${L('Seçili pasaj', 'Selected passage')}: “${c.passage.slice(0, 40)}${c.passage.length > 40 ? '…' : ''}”`]);
   if (c.exercise) items.push(['exercise', `${L('Alıştırma', 'Exercise')}: ${c.exercise.slice(0, 50)}`]);
   if (c.text && !c.passage) items.push(['text', `${L('Ekrandaki metin', 'On-screen text')}: “${String(c.text).slice(0, 36)}${String(c.text).length > 36 ? '…' : ''}”`]);
-  if (!items.length && c.label) items.push(['screen', c.label]);
+  if (!items.length && c.label) items.push(['screen', `${c.label} · ${L('ekrandaki metin', 'screen text')}`]);
   return all ? items : items.filter(([k]) => !excluded.has(k));
+}
+const LN = { tr: 'Turkish', en: 'English', fr: 'French', it: 'Italian', es: 'Spanish', ota: 'Ottoman Turkish' };
+// Visible text of the current screen (without the AI strip) — used only when a screen sets no richer
+// context, and only when the user asks something.
+function screenText() {
+  const v = document.querySelector('#page > *'); if (!v) return '';
+  const clone = v.cloneNode(true); clone.querySelectorAll('.ai-strip, script, style, select, button, input, textarea, nav').forEach((n) => n.remove());
+  return clone.innerText ? clone.innerText.replace(/\n{3,}/g, '\n\n').trim().slice(0, 3000) : (clone.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 3000);
 }
 function ctxText() {
   const c = { ...(state.context || {}) };
@@ -134,28 +148,15 @@ function ctxText() {
   if (c.book) parts.push(`Book open: ${c.book}`);
   if (c.passage) parts.push(`Selected passage: """${c.passage.slice(0, 2500)}"""`);
   if (c.exercise) parts.push(`Current exercise: ${c.exercise}${c.answer ? ' (correct answer: ' + c.answer + ')' : ''}`);
-  if (c.text && !c.passage) parts.push(`On-screen text: """${String(c.text).slice(0, 1500)}"""`);
-  return parts.join('\n');
+  if (c.text && !c.passage) parts.push(`On-screen content: """${String(c.text).slice(0, 3000)}"""`);
+  if (!c.word && !c.lesson && !c.passage && !c.exercise && !c.text && !c.book && !excluded.has('screen')) { const t = screenText(); if (t) parts.push(`Visible screen text (captured when the user asked): """${t}"""`); }
+  const study = [];
+  if (c.label) study.unshift(`Screen: ${c.label}`);
+  if (c.lang && LN[c.lang]) study.push(`Study language: ${LN[c.lang]}${c.level ? ', learner level ' + c.level : ''}${c.region ? ', regional preference ' + c.region : ''}`);
+  if (c.explain) study.push(`Preferred explanation language: ${{ tr: 'Turkish', en: 'English', target: LN[c.lang] || 'the target language', both: 'Turkish with key terms in the target language' }[c.explain] || 'Turkish'}`);
+  return [...study, ...parts].join('\n');
 }
-function quickActions() {
-  const c = state.context || {};
-  const q = [];
-  if (c.word) q.push([L('Kullanım ve kayıt', 'Usage & register'), L(`“${c.word}” kelimesinin kullanımını, kaydını (resmî/edebî/günlük), eşdizimlerini ve yaygın hatalarını açıkla.`, `Explain the usage, register, collocations and common mistakes of “${c.word}”.`)],
-    [L('Köken', 'Origin'), L(`“${c.word}” kelimesinin kökenini anlat; emin olmadığın yerleri belirt ve güven düzeyi ver.`, `Explain the origin of “${c.word}”; flag uncertainty and give a confidence level.`)],
-    [L('3 doğal örnek', '3 natural examples'), L(`“${c.word}” ile üç doğal, farklı bağlamda örnek cümle yaz (D: AI örneği olarak etiketle).`, `Write three natural example sentences with “${c.word}” in different contexts (label them D: AI examples).`)]);
-  if (c.lesson) q.push([L('Mekanizma', 'Mechanism'), L('Bu tekniğin neden işe yaradığını (psikolojik mekanizma) ve sınırlarını açıkla.', 'Explain why this technique works (psychological mechanism) and its limits.')],
-    [L('Senaryo ver', 'Give me a scenario'), L('Bu tekniği uygulamam için gerçekçi bir senaryo ver ve cevabımı bekle.', 'Give me a realistic scenario to apply this technique and wait for my answer.')],
-    [L('Beni sına', 'Quiz me'), L('Bu ders hakkında bana tek tek 3 soru sor.', 'Ask me 3 questions about this lesson, one at a time.')]);
-  if (c.passage) q.push([L('Pasajı açıkla', 'Explain passage'), L('Seçili pasajı sade bir dille açıkla.', 'Explain the selected passage in plain language.')],
-    [L('Çevir', 'Translate'), L('Seçili pasajı doğal bir şekilde çevir (TR↔EN) ve zor ifadeleri not et.', 'Translate the selected passage naturally (TR↔EN) and note difficult phrases.')]);
-  if (c.exercise) q.push([L('İpucu', 'Hint'), L('Cevabı söylemeden bu alıştırma için bir ipucu ver.', 'Give me a hint for this exercise without revealing the answer.')], [L('Neden?', 'Why?'), L('Bu alıştırmanın doğru cevabının neden doğru olduğunu açıkla.', 'Explain why the correct answer to this exercise is right.')]);
-  const r = state.route?.name;
-  if (c.text && !c.passage && !c.exercise) q.push([L('Metnimi değerlendir', 'Review my text'), L('Ekrandaki metnimi netlik, yapı ve üslup açısından değerlendir; en etkili 3 iyileştirmeyi öner.', 'Review my on-screen text for clarity, structure and style; suggest the 3 highest-impact improvements.')]);
-  if (r === 'progress' || r === 'review') q.push([L('İlerlememi yorumla', 'Interpret my progress'), L('Tekrar ve kart verilerime bakarak zayıf noktalarımı ve bu haftaki odak önerini yaz.', 'Looking at my review and card data, describe my weak spots and a focus for this week.')]);
-  if (r === 'commlab' || r === 'persuasion') q.push([L('Senaryo öner', 'Suggest a scenario'), L('Bana bu hafta deneyebileceğim gerçekçi bir iletişim senaryosu öner.', 'Suggest a realistic communication scenario I could try this week.')]);
-  if (!q.length) q.push([L('Bugün ne çalışayım?', 'What should I study today?'), L('Verbum’da bugün 15 dakikada ne çalışmalıyım? Somut modüller öner.', 'What should I study in Verbum today in 15 minutes? Suggest concrete modules.')]);
-  return q;
-}
+function quickActions() { return actionsFor(state.context || {}, state.route || {}).slice(0, 8); }
 function drawCtx() {
   if (!root || !$('#apCtx', root)) return; // panel not drawn yet (e.g. while the shell re-renders)
   const items = ctxItems();
@@ -163,9 +164,9 @@ function drawCtx() {
   $('#apCtx', root).innerHTML = String(html`${all.length ? html`<span class="tiny muted" style="align-self:center">${L('Bağlam', 'Context')}</span>${all.map(([k, t]) => { const off = excluded.has(k) || !useCtx; return html`<span class="chip ctx-chip ${off ? 'off' : 'on'}" title="${t}"><span class="ctx-t">${t}</span>${useCtx ? html`<button class="ctx-x" data-cx="${k}" aria-label="${excluded.has(k) ? L('Bağlama geri ekle', 'Add back to context') : L('Bağlamdan çıkar', 'Remove from context')}: ${t}" title="${excluded.has(k) ? L('Geri ekle', 'Add back') : L('Çıkar', 'Remove')}">${excluded.has(k) ? '↺' : '×'}</button>` : ''}</span>`; })}<button class="chip" id="apCtxT" aria-pressed="${useCtx}">${useCtx ? L('bağlamı kullan ✓', 'use context ✓') : L('bağlamı yok say', 'ignore context')}</button>` : html`<span class="tiny muted">${L('Ekranda bağlam yok — genel soru sorabilirsin.', 'No context on screen — ask anything.')}</span>`}`);
   $$h('[data-cx]').forEach((b) => (b.onclick = () => { const k = b.dataset.cx; excluded.has(k) ? excluded.delete(k) : excluded.add(k); drawCtx(); }));
   $('#apCtxT', root) && ($('#apCtxT', root).onclick = () => { useCtx = !useCtx; drawCtx(); });
-  $('#apQuick', root).innerHTML = String(html`${quickActions().map(([t, p], i) => html`<button class="chip" data-q="${i}">${t}</button>`)}`);
   const qa = quickActions();
-  $$h('[data-q]').forEach((b) => (b.onclick = () => send(qa[Number(b.dataset.q)][1])));
+  $('#apQuick', root).innerHTML = String(html`${qa.map((a, i) => html`<button class="chip" data-q="${i}" title="${a.prompt}">${a.label}</button>`)}`);
+  $$h('[data-q]').forEach((b) => (b.onclick = () => { const a = qa[Number(b.dataset.q)]; if (a.mode && MODES.some((m) => m[0] === a.mode)) { mode = a.mode; $('#apMode', root).value = mode; } send(a.prompt, a.label); }));
 }
 
 async function drawBody() {
@@ -177,7 +178,7 @@ async function drawBody() {
   }
   body.innerHTML = '';
   if (!history.length) body.innerHTML = String(html`<div class="small muted">${L('Bulunduğun ekrandaki kelime, ders, pasaj ya da alıştırma otomatik olarak bağlam olur. Aşağıdaki hazır eylemleri dene.', 'The word, lesson, passage or exercise on screen becomes context automatically. Try the quick actions below.')}</div>`);
-  history.forEach((h) => bubble(h.role, h.content, h.refs));
+  history.forEach((h) => bubble(h.role, h.display || h.content, h.refs));
 }
 function bubble(role, text, refs) {
   const body = $('#apBody', root);
@@ -214,13 +215,14 @@ export async function makeCards(text) {
 }
 const persist = () => db.put('sessions', { id: HKEY, kind: 'panel', at: new Date().toISOString(), history: history.slice(-30) });
 
-async function send(textOverride) {
+async function send(textOverride, display) {
   const inp = $('#apIn', root);
-  const v = (textOverride || inp.value).trim(); if (!v) return;
+  const v = (textOverride || inp.value).trim(); if (!v || ctl) return;
   if (!(await aiReady())) { drawBody(); return; }
+  ctl = new AbortController(); $('#apStop', root).hidden = false; $('#apSend', root).hidden = true;
   inp.value = '';
   if (!history.length) $('#apBody', root).innerHTML = '';
-  bubble('user', v);
+  bubble('user', display ? '✦ ' + display : v);
   const d = bubble('ai', '…');
   const out = d.querySelector('.ai-out');
   const m = MODES.find((x) => x[0] === mode);
@@ -229,20 +231,26 @@ async function send(textOverride) {
     let text, refs = '';
     if (mode === 'scholar') {
       if (!(await listBooks()).length) { out.innerHTML = md(L('Kütüphanende kitap yok. Önce Kütüphane’den kitap ekle.', 'Your library is empty — add a book first.')); return; }
-      const r = await askBooks(v + (ctx ? '\n\n' + ctx : ''), { history: history.slice(-6), onText: (f) => { out.innerHTML = md(f); } });
+      const r = await askBooks(v + (ctx ? '\n\n' + ctx : ''), { signal: ctl.signal, history: history.slice(-6), onText: (f) => { out.innerHTML = md(f); } });
       text = r.empty ? L('Kitaplarında bu soruya uyan bir pasaj bulamadım.', 'I found no passage in your books for this question.') : r.answer;
       refs = (r.hits || []).map((h, i) => esc(`[${i + 1}] ${h.book?.title || ''}${h.chunk.chapter ? ' · ' + h.chunk.chapter : ''}${h.chunk.page != null ? ' · p. ' + h.chunk.page : ''}`)).join('<br>');
       if (r.verification?.unverified?.length) refs += `<div class="badge warn">${esc(L('Doğrulanamayan alıntı var', 'Unverified quotation present'))}</div>`;
     } else {
-      const system = `You are VERBUM's AI Mentor (side panel) in ${m[2].toUpperCase()} MODE: ${m[3]}\nStructure answers with short headings or bullets when useful; be concise (panel width). When you rely on the screen context, say so.${ctx ? '\n\nSCREEN CONTEXT\n' + ctx : ''}`;
-      text = await ai({ system, messages: [...history.slice(-10).map((h) => ({ role: h.role, content: h.content })), { role: 'user', content: v }], onText: (f) => { out.innerHTML = md(f); $('#apBody', root).scrollTop = 1e9; }, feature: 'ai-panel' });
+      const replyLang = state.settings.lang === 'en' ? 'English' : 'Turkish';
+      const system = `You are VERBUM's AI Mentor (side panel) in ${m[2].toUpperCase()} MODE: ${m[3]}
+Reply in ${replyLang} unless the user writes in another language or asks for one; target-language examples stay in their language.
+Structure answers with short headings or bullets when useful; be concise (panel width). When you rely on the screen context, say so briefly. Never invent quotations, sources, etymologies or dictionary entries; say when you are unsure.${ctx ? '\n\nSCREEN CONTEXT\n' + ctx : ''}`;
+      text = await ai({ system, signal: ctl.signal, messages: [...history.slice(-10).map((h) => ({ role: h.role, content: h.content })), { role: 'user', content: v }], onText: (f) => { out.innerHTML = md(f); $('#apBody', root).scrollTop = 1e9; }, feature: 'ai-panel' });
     }
     out.innerHTML = md(text);
     if (refs) out.insertAdjacentHTML('afterend', `<details class="tiny muted"><summary>${esc(L('Kaynaklar', 'Sources'))}</summary>${refs}</details>`);
     d.dataset.text = text;
-    history.push({ role: 'user', content: v }, { role: 'assistant', content: text, refs });
+    history.push({ role: 'user', content: v, ...(display ? { display: '✦ ' + display } : {}) }, { role: 'assistant', content: text, refs });
     persist();
   } catch (e) {
+    if (e instanceof AIError && e.code === 'CANCELLED') { const partial = out.innerText.trim(); out.insertAdjacentHTML('beforeend', `<div class="tiny muted">${esc(L('Durduruldu.', 'Stopped.'))}</div>`); if (partial && partial !== '…') { history.push({ role: 'user', content: v }, { role: 'assistant', content: partial }); persist(); } return; }
     out.innerHTML = String(html`<div class="notice bad">${e.message}${e instanceof AIError && /INVALID|CREDITS|NOT_CONFIGURED|MODEL/.test(e.code) ? html` <a href="#/aisettings">${L('Yapay Zekâ Ayarları', 'AI Settings')}</a>` : ''}</div>`);
+  } finally {
+    ctl = null; $('#apStop', root).hidden = true; $('#apSend', root).hidden = false;
   }
 }
