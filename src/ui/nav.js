@@ -1,7 +1,7 @@
 // Information architecture: four groups (spec §3) + hubs used by the mobile bottom tabs.
 // IDs are the persistent route names used since v0.1 — never rename without a migration.
 export const GROUPS = [
-  { id: 'learn', tr: 'Öğren', en: 'Learn', items: ['academy', 'atlas', 'rhetoric', 'eloquence'] },
+  { id: 'learn', tr: 'Öğren', en: 'Learn', items: ['academy', 'atlas', 'rhetoric', 'eloquence', 'zarif'] },
   { id: 'practise', tr: 'Uygula', en: 'Practise', items: ['gym', 'commlab', 'persuasion', 'masterclass'] },
   { id: 'knowledge', tr: 'Bilgi', en: 'Knowledge', items: ['lexicon', 'library', 'quotes', 'collections'] },
   { id: 'personal', tr: 'Kişisel', en: 'Personal', items: ['today', 'mentor', 'review', 'progress', 'settings', 'appearance', 'aisettings'] },
@@ -13,6 +13,7 @@ export const SCREENS = {
   atlas: { icon: 'tree', tr: 'Etimoloji Atlası', en: 'Etymology Atlas', d: ['Köken ağaçları ve ilişki grafiği', 'Origin trees and relationship graph'] },
   rhetoric: { icon: 'scale', tr: 'Retorik', en: 'Rhetoric', d: ['Klasik retorik ve söz sanatları', 'Classical rhetoric and figures'] },
   eloquence: { icon: 'quill', tr: 'Belagat Stüdyosu', en: 'Eloquence Studio', d: ['Cümle inceltme stüdyosu', 'Sentence refinement studio'] },
+  zarif: { icon: 'bolt', tr: 'Zarif Türkçe', en: 'Refined Turkish', d: ['Bağlaç, fiil ve zamirlerde şık karşılıklar', 'Refined connectors, verbs and pronouns'] },
   gym: { icon: 'dumbbell', tr: 'Pratik Salonu', en: 'Practice Gym', d: ['Odaklı alıştırma oynatıcısı', 'Focused exercise player'] },
   commlab: { icon: 'chat', tr: 'İletişim Laboratuvarı', en: 'Communication Lab', d: ['Senaryolar ve konuşma pratiği', 'Scenarios and speaking practice'] },
   persuasion: { icon: 'users', tr: 'İkna Laboratuvarı', en: 'Persuasion Lab', d: ['Etik ikna ve sosyal zekâ', 'Ethical persuasion and social intelligence'] },
@@ -37,14 +38,14 @@ export const SCREENS = {
 // Mobile bottom tabs (spec §3): Today / Explore / Practice / Library / AI.
 export const MOBILE_TABS = [
   { id: 'today', icon: 'sun', tr: 'Bugün', en: 'Today', match: ['today', 'review', 'progress', 'settings', 'appearance', 'aisettings'] },
-  { id: 'explore', icon: 'compass', tr: 'Keşfet', en: 'Explore', match: ['explore', 'academy', 'atlas', 'rhetoric', 'eloquence', 'lexicon'] },
+  { id: 'explore', icon: 'compass', tr: 'Keşfet', en: 'Explore', match: ['explore', 'academy', 'atlas', 'rhetoric', 'eloquence', 'zarif', 'lexicon'] },
   { id: 'practice', icon: 'dumbbell', tr: 'Pratik', en: 'Practice', match: ['practice', 'gym', 'commlab', 'persuasion', 'masterclass'] },
   { id: 'library', icon: 'library', tr: 'Kütüphane', en: 'Library', match: ['library', 'quotes', 'collections'] },
   { id: 'mentor', icon: 'spark', tr: 'AI', en: 'AI', match: ['mentor'] },
 ];
 
 export const HUBS = {
-  explore: ['lexicon', 'academy', 'atlas', 'rhetoric', 'eloquence'],
+  explore: ['lexicon', 'academy', 'atlas', 'rhetoric', 'eloquence', 'zarif'],
   practice: ['gym', 'review', 'commlab', 'persuasion', 'masterclass'],
 };
 

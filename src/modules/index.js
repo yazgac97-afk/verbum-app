@@ -4,6 +4,7 @@ export * as atlas from './atlas.js';
 export * as academy from './academy.js';
 export * as rhetoric from './rhetoric.js';
 export * as eloquence from './eloquence.js';
+export * as zarif from './zarif.js';
 export * as commlab from './commlab.js';
 export * as persuasion from './persuasion.js';
 export * as library from './library.js';
