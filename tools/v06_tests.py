@@ -140,7 +140,7 @@ with sync_playwright() as p:
       const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.dispatchEvent(new Event('mouseup')); return true; } return false; }"""
     n0 = len(remote)
     pg.evaluate(SEL, 'caffè sospeso'); pg.wait_for_timeout(500)
-    ok('B2 Selecting shows the toolbar docked at the bottom on touch (Kopyala/Açıkla/Çevir/Dinle/Karta ekle/Sor)', pg.locator('.ai-sel.dock').is_visible() and all(pg.locator(f'.ai-sel [data-sel="{a}"]').count() == 1 for a in ('copy', 'explain', 'translate', 'say', 'card', 'ask')))
+    ok('B2 Selecting shows the toolbar docked at the bottom on touch (Kopyala/Açıkla/Çevir/Dinle/Karta ekle/Sohbet)', pg.locator('.ai-sel.dock').is_visible() and all(pg.locator(f'.ai-sel [data-sel="{a}"]').count() == 1 for a in ('copy', 'explain', 'translate', 'say', 'card', 'chat')))
     ok('B3 Selecting makes no remote call', len(remote) == n0, remote[n0:])
     pg.click('.ai-sel [data-sel="explain"]'); pg.wait_for_timeout(600)
     panel = pg.inner_text('#rp2')

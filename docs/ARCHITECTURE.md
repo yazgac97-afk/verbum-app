@@ -17,7 +17,7 @@ src/
     nav.js                information architecture (Learn / Practise / Knowledge / Personal, hubs, mobile tabs)
     palette.js            command palette (Ctrl+K): screens, words, lessons, books, exercises, saved content, commands
     shortcuts.js          global shortcuts + per-screen actions (save, submit, next, repeat, toggle, pick, hint, back)
-    aipanel.js            context-aware AI Mentor panel (dock / float / resize / focus / bottom sheet)
+    aipanel.js            context-aware AI Koç panel (dock / float / resize / focus / bottom sheet); new chat, history, full screen
     studio.js             three-pane refinement studio with word diff, undo, versions
     onboarding.js         first-run AI onboarding (provider → key → model → test → start)
     components.js         icons, badges, modal, confirm, progress
@@ -33,6 +33,8 @@ src/
     wikitext.js           Wiktionary wikitext parser: etymology templates → structured chain, IPA, audio, senses, relations
     langcodes.js          language/etymology codes → names + historical era
   srs/srs.js              FSRS scheduling (ts-fsrs), Verbum learning states, due queue
+  ai/coach.js             AI Koç engine shared by the panel and #/mentor: 12 modes, coach rules, on-device learner
+                          snapshot, next-step suggestions, quiz/card/NEXT blocks, ask-inside-an-answer, "Sohbet et"
   ai/client.js            shared AI layer: Anthropic / OpenAI / Gemini / compatible, streaming, usage log, error classes, limits
   books/
     import.js             EPUB / PDF (text layer) / DOCX / TXT / MD → sections → chunks with chapter + page

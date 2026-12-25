@@ -14,6 +14,7 @@ import { pushLayer, popLayer, dropLayer, initShellBehaviours, resumeTarget } fro
 import { initShortcuts, clearActions } from './ui/shortcuts.js';
 import { initAiPanel, toggleAiPanel } from './ui/aipanel.js';
 import { initAssist } from './ai/assist.js';
+import { initChatAbout, COACH_MODES } from './ai/coach.js';
 import { maybeOnboard } from './ui/onboarding.js';
 import { maybeBackupReminder } from './ui/reminders.js';
 import * as M from './modules/index.js';
@@ -172,6 +173,7 @@ async function updateAiState(s) {
 const SUB = { browse: ['Kartlar', 'Cards'], new: ['Yeni kart', 'New card'], daily: ['Günün kelimeleri', 'Today’s words'], historical: ['Osmanlıca', 'Ottoman'], tools: ['Araçlar', 'Tools'], engine: ['Dönüşüm Motoru', 'Transformation Engine'], argument: ['Argüman Mimarı', 'Argument Architect'], challenge: ['Günün görevi', 'Daily challenge'], replace: ['Kelime değiştirme', 'Word replacement'], rehearse: ['Konuşma provası', 'Rehearsal'], manipulation: ['Manipülasyon dedektörü', 'Manipulation detector'], library: ['Teknik kütüphanesi', 'Technique library'], lab: ['Uygulama lab.', 'Application lab'], lowndes: ['Lowndes', 'Lowndes'], yes: ['Yes!', 'Yes!'], explore: ['Kâşif', 'Explorer'], phrases: ['İfade defteri', 'Phrasebook'], play: ['Oyun', 'Game'], customise: ['Düzenle', 'Customise'], course: ['Kurs', 'Course'], device: ['Söz sanatı', 'Device'], topic: ['Konu', 'Topic'], drill: ['Alıştırma', 'Drill'], book: ['Kitap', 'Book'], '@compare': ['Karşılaştır', 'Compare'] };
 function subLabel(r) {
   const p0 = String(r.params[0]), p1 = r.params[1] != null ? String(r.params[1]) : '';
+  if (r.name === 'mentor') { const m = COACH_MODES.find((x) => x[0] === p0); return m ? L(m[1], m[2]) : L('AI Koç', 'AI Coach'); } // never a conversation id or “new”
   if (/^\d+$/.test(p1)) return (SUB[p0] ? L(...SUB[p0]) : p0) + ' #' + p1;
   if (SUB[p0] && !p1) return L(...SUB[p0]);
   const raw = p1 || p0;
@@ -209,7 +211,7 @@ async function renderShell() {
     <div class="page" id="page"></div>
     <footer class="statusbar" id="statusBar" aria-label="${L('Durum çubuğu', 'Status bar')}"></footer>
   </main>
-  <aside class="ai-panel" id="aiPanel" hidden aria-label="${L('AI Mentor paneli', 'AI Mentor panel')}"></aside>
+  <aside class="ai-panel" id="aiPanel" hidden aria-label="${L('AI Koç paneli', 'AI Coach panel')}"></aside>
   <nav class="mobile-tabs" id="mobTabs" aria-label="${L('Ana sekmeler', 'Main tabs')}"></nav>`);
   renderTabs();
 
@@ -246,6 +248,7 @@ async function renderShell() {
   document.addEventListener('click', (e) => { if (!e.target.closest('.ac-switch')) closeAcMenu(); });
   initAiPanel($('#aiPanel'));
   initAssist();
+  initChatAbout();
 }
 
 function togglePin(id) {

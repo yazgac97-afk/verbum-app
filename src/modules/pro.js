@@ -141,11 +141,12 @@ async function tasks(el, params) {
   $('#chk', el).onclick = runCheck;
   $('#aiEval', el)?.addEventListener('click', async (e) => {
     const d = drafts(); if (!Object.values(d).some((x) => x.trim())) { toast(L('Önce en az bir cevap yaz.', 'Write at least one reply first.'), 'warn'); return; }
-    const b = e.currentTarget; b.disabled = true; const out = $('#aiOut', el); out.innerHTML = String(spinner());
+    const b = e.currentTarget; b.disabled = true; const out = $('#aiOut', el); out.classList.remove('ai-result'); out.innerHTML = String(spinner());
     try {
       const j = await aiJSON({ feature: 'pro-task', maxTokens: 900, system: 'You assess professional correspondence written by a Turkish learner. Score each reply separately on four dimensions, 1-5, with one short note each, in Turkish: accuracy (facts kept exactly), tone (fits the relationship), clarity, completeness (does what the task asks). Never merge dimensions. Be strict on changed figures, dates, qualifiers such as "indicative", and on promises the writer cannot make.',
         prompt: `Incoming: ${t.msg}\nTask: ${t.task[1]}\nMust keep: ${t.keep.map((g) => g[0]).join(', ')}${t.add.length ? '\nMust add: ' + t.add.map((g) => g[0]).join(', ') : ''}${t.noCommit ? '\nNo promises allowed.' : ''}\n\nReplies:\n${PRO_FORMS.filter(([f]) => d[f].trim()).map(([f]) => `[${f}]\n${d[f]}`).join('\n\n')}\n\nReturn {"email":{"accuracy":{"score":n,"note":""},"tone":{...},"clarity":{...},"completeness":{...}},"desk":{...},"tr":{...}} with only the forms given.` });
       const DN = { accuracy: L('Doğruluk', 'Accuracy'), tone: L('Ton', 'Tone'), clarity: L('Netlik', 'Clarity'), completeness: L('Eksiksizlik', 'Completeness') };
+      out.classList.add('ai-result');
       out.innerHTML = String(html`<div class="card" style="margin-top:10px">${provenance('ai')}<div class="grid g3">${PRO_FORMS.filter(([f]) => j[f]).map(([f, name]) => html`<div><div class="eyebrow">${L(...name)}</div><ul class="pro-dims">${Object.entries(DN).map(([k, n]) => j[f][k] ? html`<li><b>${n}</b> ${Math.max(1, Math.min(5, Number(j[f][k].score) || 0))}/5 — <span class="small">${j[f][k].note || ''}</span></li>` : '')}</ul></div>`)}</div></div>`);
     } catch (err) { out.innerHTML = String(html`<div class="notice bad">${err instanceof AIError ? err.message : String(err.message || err)}</div>`); }
     b.disabled = false;

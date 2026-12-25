@@ -9,23 +9,17 @@ import { addCard } from '../srs/srs.js';
 import { saveNote } from '../core/notebook.js';
 import { actionsFor } from '../ai/assist.js';
 import { aiLocked } from '../ai/assist.js';
+import { COACH_MODES, coachRules, learnerSnapshot, snapshotText, snapshotLabel, suggestions, renderReply, plainReply, enableInlineAsk, allConversations, convTitle } from '../ai/coach.js';
 import { speakText, stopSpeaking, canSpeak, voiceInputSupport, listenOnce, stopListening } from '../core/speech.js';
 
 // Context-aware AI Mentor panel (spec §9). Dock / float / resize / collapse / focus; bottom sheet on
 // phones. Knows the current word, lesson, book passage or exercise through state.context.
-const MODES = [
-  ['general', 'Genel sohbet', 'General chat', 'A helpful, knowledgeable assistant. The user may ask about the screen or about anything else; use the screen context only when it is relevant to the question.'],
-  ['tutor', 'Dil öğretmeni', 'Language tutor', 'A patient language teacher for a Turkish-speaking adult: explanations in the reply language, examples in the target language with translations, brief corrections of the learner\'s mistakes, adapted to the learner\'s level. In interactive drills ask one question at a time and wait.'],
-  ['lexicographer', 'Sözlükçü', 'Lexicographer', 'Detailed dictionary-style analysis of words: senses, register, collocations, near-synonyms, common mistakes.'],
-  ['etymologist', 'Etimolog', 'Etymologist', 'Historical origin and development of words. Never invent; give confidence levels and say what should be checked in a dictionary.'],
-  ['rhetorician', 'Retorikçi', 'Rhetorician', 'Persuasive and stylistic analysis of language; names devices precisely.'],
-  ['socratic', 'Sokratik', 'Socratic', 'Teach only through guided questions; hints, not answers, until the learner reaches the insight.'],
-  ['editor', 'Editör', 'Editor', 'Improve written expression while keeping the author\'s voice; explain every change.'],
-  ['persuasion', 'İkna koçu', 'Persuasion coach', 'Ethical influence strategies with evidence levels; flags manipulation.'],
-  ['scholar', 'Kitap uzmanı', 'Book scholar', 'Answers from the user\'s uploaded books with citations.'],
-];
+const MODES = COACH_MODES;
 
 let root = null, history = [], useCtx = true, mode = null, ctl = null;
+// The panel's conversation is a saved chat (shared with the Koç page); replyTo quotes an answer or a
+// selection the next message is about; snap is the on-device learner state.
+let conv = null, replyTo = null, snap = null;
 // Voice: `voice` = an active spoken drill { lang } (Voice tutor); readAloud reads ordinary replies aloud.
 let voice = null, listening = false;
 const LNAME = { tr: ['Türkçe', 'Turkish'], en: ['İngilizce', 'English'], fr: ['Fransızca', 'French'], it: ['İtalyanca', 'Italian'], es: ['İspanyolca', 'Spanish'] };
@@ -38,13 +32,42 @@ export function closeAiFocus() { if (!root) return; root.classList.remove('focus
 export async function initAiPanel(el) {
   root = el;
   mode = state.settings.defaultAiMode && MODES.some((m) => m[0] === state.settings.defaultAiMode) ? state.settings.defaultAiMode : 'lexicographer';
-  history = (await db.get('sessions', HKEY))?.history || [];
+  // v0.6 single panel history → a saved conversation (once).
+  const legacy = await db.get('sessions', HKEY);
+  if (legacy?.history?.length && !legacy.migrated) {
+    const c = { id: uid('mc'), kind: 'mentor-conv', mode, title: convTitle(legacy.history), at: legacy.at || new Date().toISOString(), history: legacy.history };
+    await db.putAtomic([['sessions', c], ['sessions', { ...legacy, migrated: c.id }]]);
+    await db.put('kv', { k: 'panel:conv', v: c.id });
+  }
+  const cid = (await db.get('kv', 'panel:conv'))?.v;
+  conv = cid ? await db.get('sessions', cid) : null;
+  history = conv?.history ? conv.history.slice() : [];
+  if (conv?.mode && MODES.some((m) => m[0] === conv.mode)) mode = conv.mode;
   draw();
+  refreshSnap();
+  document.addEventListener('verbum:cards-changed', refreshSnap);
   if (state.settings.aiPanel.open && (window.innerWidth >= 1360 || (canSplit() && state.settings.aiPanel.mode === 'dock'))) openPanel();
   addEventListener('resize', syncSplit);
   document.addEventListener('verbum:context', drawCtx);
 }
 
+async function refreshSnap() { try { snap = await learnerSnapshot(); drawCtx(); } catch {} }
+/** Load a saved conversation into the panel (or start a new one with null). */
+export async function loadConversation(id) {
+  conv = id ? await db.get('sessions', id) : null;
+  history = conv?.history ? conv.history.slice() : [];
+  if (conv?.mode && MODES.some((m) => m[0] === conv.mode)) { mode = conv.mode; const sel = root && $('#apMode', root); if (sel) sel.value = mode; }
+  await db.put('kv', { k: 'panel:conv', v: conv?.id || '' });
+  replyTo = null; drawQuote(); drawBody();
+}
+// Chat about a selection or an AI result before any AI output: the panel opens with it quoted; nothing is
+// sent until the learner types or picks one of the quick prompts.
+globalThis.verbumChat = ({ quote, label } = {}) => {
+  if (aiLocked()) { lockedToast(); return; }
+  openPanel();
+  if (quote) { replyTo = { kind: 'sel', text: String(quote).slice(0, 3000), label: label || '' }; drawQuote(); }
+  setTimeout(() => $('#apIn', root)?.focus(), 60);
+};
 export function toggleAiPanel(prompt) { if (aiPanelState().open && !prompt) closePanel(); else openPanel(prompt); }
 let panelLayer = null;
 const isSheet = () => matchMedia('(max-width: 599px)').matches || root?.classList.contains('focus');
@@ -91,7 +114,10 @@ function draw() {
   root.innerHTML = String(html`
     <div class="resize" role="separator" tabindex="0" aria-orientation="vertical" aria-label="${L('Panel genişliği (ok tuşlarıyla ayarla)', 'Panel width (use the arrow keys)')}" aria-valuemin="320" aria-valuemax="720" aria-valuenow="${state.settings.aiPanel.width || 400}" title="${L('Genişliği ayarla — sürükle ya da ←/→', 'Resize — drag or ←/→')}"></div>
     <div class="ai-head" id="apHead">
-      <span class="title">${L('AI Mentor', 'AI Mentor')}</span>
+      <span class="title">${L('AI Koç', 'AI Coach')}</span>
+      <button class="icon-btn" id="apNew" title="${L('Yeni sohbet', 'New chat')}" aria-label="${L('Yeni sohbet', 'New chat')}">${icon('plus')}</button>
+      <button class="icon-btn" id="apHist" title="${L('Sohbet geçmişi', 'Chat history')}" aria-label="${L('Sohbet geçmişi', 'Chat history')}" aria-expanded="false">${icon('history')}</button>
+      <button class="icon-btn" id="apFull" title="${L('Tam ekran sohbet (AI Koç sayfası)', 'Full-screen chat (AI Coach page)')}" aria-label="${L('Tam ekran sohbet', 'Full-screen chat')}">${icon('external')}</button>
       <select class="input" id="apMode" aria-label="${L('Mod', 'Mode')}">${MODES.map((m) => html`<option value="${m[0]}" ${m[0] === mode ? 'selected' : ''}>${L(m[1], m[2])}</option>`)}</select>
       <button class="icon-btn" data-pm="dock" title="${L('Sabitle (yan panel)', 'Dock')}" aria-label="${L('Sabitle', 'Dock')}">${icon('dock')}</button>
       <button class="icon-btn" data-pm="float" title="${L('Yüzen pencere', 'Float')}" aria-label="${L('Yüzen pencere', 'Float')}">${icon('float')}</button>
@@ -100,9 +126,11 @@ function draw() {
     </div>
     <div class="ai-ctx" id="apCtx"></div>
     <div class="ai-voice" id="apVoice" hidden></div>
+    <div class="ap-hist" id="apHistList" hidden></div>
     <div class="ai-body" id="apBody" aria-live="polite"></div>
     <div class="ai-compose">
       <div class="quick" id="apQuick"></div>
+      <div class="co-quote-bar" id="apQuote" hidden></div>
       <div class="composer">
         <textarea class="input" id="apIn" rows="1" placeholder="${L('Sor… (Enter gönderir)', 'Ask… (Enter sends)')}" aria-label="${L('Mesaj', 'Message')}"></textarea>
         <button class="btn" id="apMic" hidden aria-label="${L('Sesle sor', 'Speak')}" title="${L('Sesle sor / cevapla', 'Speak your question or answer')}">${icon('mic')}</button>
@@ -113,12 +141,23 @@ function draw() {
         <button class="btn ghost sm" id="apRead" hidden aria-pressed="${!!state.settings.aiPanel.readAloud}" title="${L('Yanıtları sesli oku', 'Read replies aloud')}">${icon('speaker')}<span>${L('Sesli oku', 'Read aloud')}</span></button></span><a href="#/aisettings">${L('Yapay Zekâ Ayarları', 'AI Settings')}</a></div>
     </div>`);
   $('#apClose', root).onclick = closePanel;
+  $('#apNew', root).onclick = () => { ctl?.abort(); loadConversation(null); $('#apIn', root)?.focus(); };
+  $('#apFull', root).onclick = () => { const id = conv?.id; location.hash = `#/mentor/${mode}/${id || 'new'}`; if (isSheet()) closePanel(); };
+  $('#apHist', root).onclick = async (e) => {
+    const box = $('#apHistList', root), btn = e.currentTarget;
+    if (!box.hidden) { box.hidden = true; btn.setAttribute('aria-expanded', 'false'); return; }
+    const list = (await allConversations()).slice(0, 30);
+    box.innerHTML = String(html`<div class="row between" style="padding:4px 6px"><b class="small">${L('Sohbetler', 'Chats')}</b><a class="tiny" href="#/mentor/${mode}/new">${L('Hepsi (tam ekran)', 'All (full screen)')}</a></div>${list.length ? list.map((c) => html`<button class="list-row ap-hrow ${conv?.id === c.id ? 'on' : ''}" data-cid="${c.id}"><span class="grow" style="text-align:left">${c.title}<span class="tiny muted" style="display:block">${L(...(MODES.find((m) => m[0] === c.mode) || ['', c.mode, c.mode]).slice(1, 3))} · ${new Date(c.at).toLocaleDateString()}</span></span></button>`) : html`<p class="small muted" style="padding:6px">${L('Henüz kayıtlı sohbet yok.', 'No saved chats yet.')}</p>`}`);
+    box.hidden = false; btn.setAttribute('aria-expanded', 'true');
+    box.querySelectorAll('[data-cid]').forEach((b) => (b.onclick = () => { box.hidden = true; btn.setAttribute('aria-expanded', 'false'); loadConversation(b.dataset.cid); }));
+  };
+  enableInlineAsk($('#apBody', root), { getMsg: (el) => history[Number(el.dataset.i)], onSend: (t, d) => send(t, d), onChat: (q) => { replyTo = { kind: 'answer', text: q }; drawQuote(); $('#apIn', root).focus(); }, context: () => (useCtx ? ctxText() : '') });
   $('#apMode', root).onchange = (e) => { mode = e.target.value; drawCtx(); };
   $$h('[data-pm]').forEach((b) => (b.onclick = () => { setSetting('aiPanel.mode', b.dataset.pm, { silent: true }); applyMode(); }));
   $('#apSend', root).onclick = () => send();
   $('#apStop', root).onclick = () => ctl?.abort();
   $('#apIn', root).addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
-  $('#apClear', root).onclick = async () => { history = []; await persist(); drawBody(); };
+  $('#apClear', root).onclick = async () => { if (conv) { await db.del('sessions', conv.id); } conv = null; history = []; await db.put('kv', { k: 'panel:conv', v: '' }); drawBody(); };
   const vin = voiceInputSupport();
   $('#apMic', root).hidden = !vin.ok;
   $('#apMic', root).onclick = () => micInput();
@@ -166,6 +205,7 @@ function ctxItems(all = false) {
   if (c.exercise) items.push(['exercise', `${L('Alıştırma', 'Exercise')}: ${c.exercise.slice(0, 50)}`]);
   if (c.text && !c.passage) items.push(['text', `${L('Ekrandaki metin', 'On-screen text')}: “${String(c.text).slice(0, 36)}${String(c.text).length > 36 ? '…' : ''}”`]);
   if (!items.length && c.label) items.push(['screen', `${c.label} · ${L('ekrandaki metin', 'screen text')}`]);
+  if (snap && snapshotText(snap)) items.push(['learner', `${L('Öğrenme durumu', 'Learning state')}: ${snapshotLabel(snap)}`]);
   return all ? items : items.filter(([k]) => !excluded.has(k));
 }
 const LN = { tr: 'Turkish', en: 'English', fr: 'French', it: 'Italian', es: 'Spanish', ota: 'Ottoman Turkish' };
@@ -191,7 +231,18 @@ function ctxText() {
   if (c.label) study.unshift(`Screen: ${c.label}`);
   if (c.lang && LN[c.lang]) study.push(`Study language: ${LN[c.lang]}${c.level ? ', learner level ' + c.level : ''}${c.region ? ', regional preference ' + c.region : ''}`);
   if (c.explain) study.push(`Preferred explanation language: ${{ tr: 'Turkish', en: 'English', target: LN[c.lang] || 'the target language', both: 'Turkish with key terms in the target language' }[c.explain] || 'Turkish'}`);
+  if (snap && !excluded.has('learner')) { const t = snapshotText(snap); if (t) parts.push(t); }
   return [...study, ...parts].join('\n');
+}
+function drawQuote() {
+  const bar = root && $('#apQuote', root); if (!bar) return;
+  bar.hidden = !replyTo;
+  if (!replyTo) { bar.innerHTML = ''; return; }
+  const t = replyTo.text.replace(/\s+/g, ' ');
+  bar.innerHTML = String(html`<div class="row" style="gap:6px;align-items:flex-start"><span class="co-quote grow">${replyTo.kind === 'sel' ? L('Seçim', 'Selection') : L('Yanıta', 'Re')}: “${t.length > 140 ? t.slice(0, 140) + '…' : t}”</span><button class="icon-btn sm" id="apQx" aria-label="${L('Alıntıyı kaldır', 'Remove quote')}">${icon('x')}</button></div>
+    ${replyTo.kind === 'sel' ? html`<div class="row" style="gap:4px;flex-wrap:wrap;margin-top:4px">${[[L('Açıkla', 'Explain'), 'Explain this clearly and briefly.'], [L('Çevir', 'Translate'), 'Translate this naturally and note difficult phrases.'], [L('Örnek ver', 'Examples'), 'Give two natural examples that use the key expression here.'], [L('Beni sına', 'Quiz me'), 'Quiz me on this with ONE quiz block, then wait.']].map(([lab, pr]) => html`<button class="chip sm" data-qp="${pr}" data-ql="${lab}">${lab}</button>`)}</div>` : ''}`);
+  $('#apQx', root).onclick = () => { replyTo = null; drawQuote(); };
+  bar.querySelectorAll('[data-qp]').forEach((b) => (b.onclick = () => send(b.dataset.qp, b.dataset.ql)));
 }
 function quickActions() { return actionsFor(state.context || {}, state.route || {}).slice(0, 8); }
 function drawCtx() {
@@ -214,22 +265,31 @@ async function drawBody() {
     return;
   }
   body.innerHTML = '';
-  if (!history.length) body.innerHTML = String(html`<div class="small muted">${L('Bulunduğun ekrandaki kelime, ders, pasaj ya da alıştırma otomatik olarak bağlam olur. Aşağıdaki hazır eylemleri dene.', 'The word, lesson, passage or exercise on screen becomes context automatically. Try the quick actions below.')}</div>`);
-  history.forEach((h) => bubble(h.role, h.display || h.content, h.refs));
+  if (!history.length) {
+    const sg = suggestions(snap || (await learnerSnapshot().catch(() => null))).slice(0, 3);
+    body.innerHTML = String(html`<div class="co-empty"><div class="small muted">${L('Ekrandaki kelime, ders, pasaj ya da alıştırma otomatik olarak bağlam olur. İstediğini sor; bir cevabın bir kısmını seçip “Burada sor” diyebilirsin.', 'The word, lesson, passage or exercise on screen becomes context automatically. Ask anything; select part of an answer and choose “Ask here”.')}</div>
+      ${sg.length ? html`<div class="eyebrow" style="margin-top:10px">${L('Koçun önerisi', 'Coach suggests')}</div><div class="stack" style="gap:6px;margin-top:4px">${sg.map((x, i) => html`<button class="co-sugg" data-sg="${i}">${icon(x.icon)}<span>${x.t}</span></button>`)}</div>` : ''}</div>`);
+    body.querySelectorAll('[data-sg]').forEach((b) => (b.onclick = () => { const x = sg[Number(b.dataset.sg)]; if (x.href) { location.hash = x.href; if (isSheet()) closePanel(); } else send(x.prompt, x.t); }));
+  }
+  history.forEach((h, i) => bubble(h.role, h.display || h.content, h.refs, i));
 }
-function bubble(role, text, refs) {
+function bubble(role, text, refs, i) {
   const body = $('#apBody', root);
   const d = document.createElement('div');
   d.className = 'msg ' + (role === 'user' ? 'user' : 'ai');
-  d.innerHTML = role === 'user' ? `<div class="who">${esc(L('Sen', 'You'))}</div>${md(text)}` : `<div class="who">Verbum ${String(srcBadge('AI'))}</div><div class="ai-out">${md(text)}</div>${refs ? `<details class="tiny muted"><summary>${esc(L('Kaynaklar', 'Sources'))}</summary>${refs}</details>` : ''}
-    <div class="msg-actions"><button class="btn ghost sm" data-a="deep" title="${esc(L('Bu yanıtı ayrıntılandır', 'Expand this answer'))}">${String(icon('layers'))}${esc(L('Derinleştir', 'Go deeper'))}</button><button class="icon-btn sm" data-a="copy" title="${esc(L('Kopyala', 'Copy'))}" aria-label="${esc(L('Kopyala', 'Copy'))}">${String(icon('copy'))}</button><button class="icon-btn sm" data-a="note" title="${esc(L('Deftere kaydet', 'Save to notebook'))}" aria-label="${esc(L('Deftere kaydet', 'Save to notebook'))}">${String(icon('note'))}</button><button class="icon-btn sm" data-a="cards" title="${esc(L('Kart üret', 'Make flashcards'))}" aria-label="${esc(L('Kart üret', 'Make flashcards'))}">${String(icon('layers'))}</button></div>`;
+  if (i != null) d.dataset.i = i;
+  d.innerHTML = role === 'user' ? `<div class="who">${esc(L('Sen', 'You'))}</div>${md(text)}` : `<div class="who">Verbum ${String(srcBadge('AI'))}</div><div class="ai-out"></div>${refs ? `<details class="tiny muted"><summary>${esc(L('Kaynaklar', 'Sources'))}</summary>${refs}</details>` : ''}
+    <div class="msg-actions"><button class="btn ghost sm" data-a="chat" title="${esc(L('Bu yanıt hakkında sohbet et', 'Chat about this answer'))}">${String(icon('chat'))}${esc(L('Sohbet et', 'Chat'))}</button><button class="btn ghost sm" data-a="deep" title="${esc(L('Bu yanıtı ayrıntılandır', 'Expand this answer'))}">${String(icon('layers'))}${esc(L('Derinleştir', 'Go deeper'))}</button><button class="icon-btn sm" data-a="copy" title="${esc(L('Kopyala', 'Copy'))}" aria-label="${esc(L('Kopyala', 'Copy'))}">${String(icon('copy'))}</button><button class="icon-btn sm" data-a="note" title="${esc(L('Deftere kaydet', 'Save to notebook'))}" aria-label="${esc(L('Deftere kaydet', 'Save to notebook'))}">${String(icon('note'))}</button><button class="icon-btn sm" data-a="cards" title="${esc(L('Kart üret', 'Make flashcards'))}" aria-label="${esc(L('Kart üret', 'Make flashcards'))}">${String(icon('layers'))}</button></div>`;
   d.dataset.text = text;
+  if (role !== 'user') { const msg = i != null ? history[i] : null; if (msg) msg.onChange = persist; renderReply(d.querySelector('.ai-out'), text, { onSend: (t, l) => send(t, l), msg }); }
   d.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => msgAction(b.dataset.a, d.dataset.text)));
   body.appendChild(d);
   body.scrollTop = body.scrollHeight;
   return d;
 }
-async function msgAction(a, text) {
+async function msgAction(a, raw) {
+  const text = plainReply(raw);
+  if (a === 'chat') { replyTo = { kind: 'answer', text }; drawQuote(); $('#apIn', root)?.focus(); return; }
   if (a === 'copy') { try { await navigator.clipboard.writeText(text); toast(L('Kopyalandı.', 'Copied.'), 'ok', 1500); } catch { toast(L('Pano erişimi yok.', 'Clipboard not available.'), 'bad'); } }
   if (a === 'note') await saveNote({ text, source: 'AI Mentor' + (state.context?.label ? ' · ' + state.context.label : '') });
   if (a === 'cards') await makeCards(text);
@@ -251,7 +311,15 @@ export async function makeCards(text) {
     document.dispatchEvent(new Event('verbum:cards-changed'));
   };
 }
-const persist = () => db.put('sessions', { id: HKEY, kind: 'panel', at: new Date().toISOString(), history: history.slice(-30) });
+// The panel's chat is saved like any Koç conversation (title from the first question).
+const clean = (h) => h.map(({ onChange, ...x }) => x);
+async function persist() {
+  if (!history.length) return;
+  if (!conv) { conv = { id: uid('mc'), kind: 'mentor-conv', mode, title: convTitle(history), at: new Date().toISOString(), history: [] }; await db.put('kv', { k: 'panel:conv', v: conv.id }); }
+  conv.history = clean(history.slice(-40)); conv.at = new Date().toISOString(); conv.mode = mode;
+  if (!conv.title || conv.title === L('Yeni sohbet', 'New chat')) conv.title = convTitle(history);
+  await db.put('sessions', conv);
+}
 
 async function send(textOverride, display) {
   const inp = $('#apIn', root);
@@ -261,7 +329,10 @@ async function send(textOverride, display) {
   ctl = new AbortController(); $('#apStop', root).hidden = false; $('#apSend', root).hidden = true;
   inp.value = '';
   if (!history.length) $('#apBody', root).innerHTML = '';
-  bubble('user', display ? '✦ ' + display : v);
+  const q = replyTo; replyTo = null; drawQuote();
+  const content = q ? `${q.kind === 'sel' ? 'About this selected text' + (q.label ? ' (from ' + q.label + ')' : '') : 'About this part of your earlier answer'}: «${q.text}»\n\n${v}` : v;
+  const shown = (display ? '✦ ' + display : v) + (q ? `\n\n_“${q.text.replace(/\s+/g, ' ').slice(0, 160)}${q.text.length > 160 ? '…' : ''}”_` : '');
+  bubble('user', shown);
   const d = bubble('ai', '…');
   const out = d.querySelector('.ai-out');
   const m = MODES.find((x) => x[0] === mode);
@@ -271,26 +342,29 @@ async function send(textOverride, display) {
     let text, refs = '';
     if (mode === 'scholar') {
       if (!(await listBooks()).length) { out.innerHTML = md(L('Kütüphanende kitap yok. Önce Kütüphane’den kitap ekle.', 'Your library is empty — add a book first.')); return; }
-      const r = await askBooks(v + (ctx ? '\n\n' + ctx : ''), { signal: ctl.signal, history: history.slice(-6), onText: (f) => { out.innerHTML = md(f); } });
+      const r = await askBooks(content + (ctx ? '\n\n' + ctx : ''), { signal: ctl.signal, history: history.slice(-6).map(({ role, content }) => ({ role, content })), onText: (f) => { out.innerHTML = md(f); } });
       text = r.empty ? L('Kitaplarında bu soruya uyan bir pasaj bulamadım.', 'I found no passage in your books for this question.') : r.answer;
       refs = (r.hits || []).map((h, i) => esc(`[${i + 1}] ${h.book?.title || ''}${h.chunk.chapter ? ' · ' + h.chunk.chapter : ''}${h.chunk.page != null ? ' · p. ' + h.chunk.page : ''}`)).join('<br>');
       if (r.verification?.unverified?.length) refs += `<div class="badge warn">${esc(L('Doğrulanamayan alıntı var', 'Unverified quotation present'))}</div>`;
     } else {
       const replyLang = state.settings.lang === 'en' ? 'English' : 'Turkish';
-      const system = `You are VERBUM's AI Mentor (side panel) in ${m[2].toUpperCase()} MODE: ${m[3]}
+      const system = `You are VERBUM's AI coach (side panel) in ${m[2].toUpperCase()} MODE: ${m[3]}
 Reply in ${replyLang} unless the user writes in another language or asks for one; target-language examples stay in their language.
-Structure answers with short headings or bullets when useful; be concise (panel width). When you rely on the screen context, say so briefly. Never invent quotations, sources, etymologies or dictionary entries; say when you are unsure.${voice ? `\n\nVOICE DRILL in ${LNAME[voice.lang][1]}: the learner hears your questions through text-to-speech and answers by speech recognition, so answers may contain recognition errors — do not penalise obvious mis-hearings and never grade pronunciation. Ask exactly ONE short question at a time in ${LNAME[voice.lang][1]}, suited to the learner's level and the screen context, on its own line starting with "${SAY} ". Everything else in ${replyLang} and very brief: first a one-line correction or confirmation of the previous answer (if any), then the next "${SAY} " question. If the learner asks to stop, summarise their errors in three bullets.` : ''}${ctx ? '\n\nSCREEN CONTEXT\n' + ctx : ''}`;
-      text = await ai({ system, signal: ctl.signal, messages: [...history.slice(-10).map((h) => ({ role: h.role, content: h.content })), { role: 'user', content: v }], onText: (f) => { out.innerHTML = md(f); $('#apBody', root).scrollTop = 1e9; }, feature: 'ai-panel' });
+Structure answers with short headings or bullets when useful; be concise (panel width). When you rely on the screen context, say so briefly. Never invent quotations, sources, etymologies or dictionary entries; say when you are unsure.
+${voice ? '' : coachRules()}${voice ? `\n\nVOICE DRILL in ${LNAME[voice.lang][1]}: the learner hears your questions through text-to-speech and answers by speech recognition, so answers may contain recognition errors — do not penalise obvious mis-hearings and never grade pronunciation. Ask exactly ONE short question at a time in ${LNAME[voice.lang][1]}, suited to the learner's level and the screen context, on its own line starting with "${SAY} ". Everything else in ${replyLang} and very brief: first a one-line correction or confirmation of the previous answer (if any), then the next "${SAY} " question. If the learner asks to stop, summarise their errors in three bullets.` : ''}${ctx ? '\n\nSCREEN CONTEXT\n' + ctx : ''}`;
+      text = await ai({ system, signal: ctl.signal, messages: [...history.slice(-10).map((h) => ({ role: h.role, content: h.content })), { role: 'user', content }], onText: (f) => { renderReply(out, f, { streaming: true }); $('#apBody', root).scrollTop = 1e9; }, feature: 'ai-panel' });
     }
-    out.innerHTML = md(text);
+    const aMsg = { role: 'assistant', content: text, refs, onChange: persist };
+    renderReply(out, text, { onSend: (t, l) => send(t, l), msg: aMsg });
     if (refs) out.insertAdjacentHTML('afterend', `<details class="tiny muted"><summary>${esc(L('Kaynaklar', 'Sources'))}</summary>${refs}</details>`);
     d.dataset.text = text;
     // A reply that comes back after the drill was ended or restarted is shown but not spoken into the new one.
     if (voice === myVoice) speakReply(text);
-    history.push({ role: 'user', content: v, ...(display ? { display: '✦ ' + display } : {}) }, { role: 'assistant', content: text, refs });
+    history.push({ role: 'user', content, ...(display || q ? { display: shown } : {}) }, aMsg);
+    d.dataset.i = history.length - 1;
     persist();
   } catch (e) {
-    if (e instanceof AIError && e.code === 'CANCELLED') { const partial = out.innerText.trim(); out.insertAdjacentHTML('beforeend', `<div class="tiny muted">${esc(L('Durduruldu.', 'Stopped.'))}</div>`); if (partial && partial !== '…') { history.push({ role: 'user', content: v }, { role: 'assistant', content: partial }); persist(); } return; }
+    if (e instanceof AIError && e.code === 'CANCELLED') { const partial = out.innerText.trim(); out.insertAdjacentHTML('beforeend', `<div class="tiny muted">${esc(L('Durduruldu.', 'Stopped.'))}</div>`); if (partial && partial !== '…') { history.push({ role: 'user', content }, { role: 'assistant', content: partial }); persist(); } return; }
     out.innerHTML = String(html`<div class="notice bad">${e.message}${e instanceof AIError && /INVALID|CREDITS|NOT_CONFIGURED|MODEL/.test(e.code) ? html` <a href="#/aisettings">${L('Yapay Zekâ Ayarları', 'AI Settings')}</a>` : ''}</div>`);
   } finally {
     ctl = null; $('#apStop', root).hidden = true; $('#apSend', root).hidden = false;

@@ -31,11 +31,13 @@ export async function runAI(el, opts) {
     el.innerHTML = String(configureAI());
     return null;
   }
+  el.classList.remove('ai-result');
   el.innerHTML = String(html`<div class="row" style="margin-bottom:8px">${srcBadge('AI')}</div><div class="ai-out">${spinner(L('Düşünüyor…', 'Thinking…'))}</div>`);
   const out = el.querySelector('.ai-out');
   try {
     const text = await ai({ ...opts, onText: (full) => { out.innerHTML = md(full); } });
     out.innerHTML = md(text);
+    el.classList.add('ai-result'); // gets a "Sohbet et" button (coach.js initChatAbout)
     return text;
   } catch (e) {
     out.innerHTML = String(html`<div class="notice bad">${e instanceof AIError ? e.message : String(e.message || e)}</div>`);

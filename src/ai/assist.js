@@ -196,6 +196,8 @@ async function selAction(act) {
   if (ev.defaultPrevented) return;
   if (act === 'copy') { navigator.clipboard?.writeText(t).then(() => toast(L('Kopyalandı.', 'Copied.'), 'ok', 1200), () => toast(L('Kopyalanamadı.', 'Could not copy.'), 'warn')); return; }
   if (act === 'card') { try { sessionStorage.setItem('vprefill', JSON.stringify({ front: t, lang: state.context?.lang || '' })); } catch {} location.hash = '#/review/new'; return; }
+  // Chat about the selection before any AI output: the coach opens with it quoted, nothing is sent yet.
+  if (act === 'chat') { globalThis.verbumChat?.({ quote: t, label: state.context?.label || '' }); return; }
   if (act === 'say') { import('../modules/shared.js').then((m) => m.speak(t, state.context?.lang || 'tr')); return; }
   setContext({ ...(state.context || {}), passage: t });
   const lname = LN[state.context?.lang] || '';
@@ -214,7 +216,7 @@ function showBubble(rect) {
     bubble.addEventListener('click', (e) => { const b = e.target.closest('[data-sel]'); if (b) selAction(b.dataset.sel); });
   }
   const foreign = state.context?.lang && state.context.lang !== state.settings.lang;
-  bubble.innerHTML = String(html`<button data-sel="copy">${icon('copy')}<span>${L('Kopyala', 'Copy')}</span></button><button data-sel="explain">${icon('info')}<span>${L('Açıkla', 'Explain')}</span></button><button data-sel="translate">${icon('globe')}<span>${L('Çevir', 'Translate')}</span></button>${foreign ? html`<button data-sel="say">${icon('speaker')}<span>${L('Dinle', 'Listen')}</span></button>` : ''}<button data-sel="card">${icon('plus')}<span>${L('Karta ekle', 'Add card')}</span></button><button data-sel="ask">${icon('chat')}<span>${L('Sor', 'Ask')}</span></button>`);
+  bubble.innerHTML = String(html`<button data-sel="copy">${icon('copy')}<span>${L('Kopyala', 'Copy')}</span></button><button data-sel="explain">${icon('info')}<span>${L('Açıkla', 'Explain')}</span></button><button data-sel="translate">${icon('globe')}<span>${L('Çevir', 'Translate')}</span></button>${foreign ? html`<button data-sel="say">${icon('speaker')}<span>${L('Dinle', 'Listen')}</span></button>` : ''}<button data-sel="card">${icon('plus')}<span>${L('Karta ekle', 'Add card')}</span></button><button data-sel="chat">${icon('chat')}<span>${L('Sohbet', 'Chat')}</span></button>`);
   bubble.hidden = false; bubble.classList.remove('dock', 'side');
   // Never over the text: in the free margin beside the selected block (vertical), otherwise docked at the bottom.
   const coarse = matchMedia('(pointer: coarse)').matches;
@@ -247,7 +249,7 @@ export function initAssist() {
     const s = getSelection(); const t = s ? String(s).trim() : '';
     if (!t || t.length < 2 || t.length > 4000 || !s.rangeCount) { hideBubble(); return; }
     const node = s.anchorNode && (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement);
-    if (!node || !node.closest('#page') || node.closest('input, textarea, [contenteditable="true"], .ai-strip, .flash')) { hideBubble(); return; }
+    if (!node || !node.closest('#page') || node.closest('input, textarea, [contenteditable="true"], .ai-strip, .flash, .chat .msg')) { hideBubble(); return; }
     if (!stripAllowed() && state.route?.name !== 'library') { hideBubble(); return; }
     selText = t; selRange = s.getRangeAt(0).cloneRange(); showBubble(s.getRangeAt(0).getBoundingClientRect());
   };

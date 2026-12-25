@@ -106,10 +106,10 @@ Mistakes by category: ${w.mistakes.map((m) => `${m.cat} ${m.n} (${m.langs.join('
       <p class="tiny muted" style="margin:4px 0 0">${L('AI’ya yalnızca bu sayılar, unuttuğun kartların ön yüzü ve hata kategorileri gider.', 'Only these numbers, the fronts of forgotten cards and mistake categories are sent to the AI.')}</p></div>
       ${ready ? html`<button class="btn primary" id="rpGen">${icon('spark')}${saved ? L('Yeniden oluştur', 'Regenerate') : L('Planı oluştur', 'Create the plan')}</button>` : ''}</div>
       ${ready ? '' : configureAI(true)}
-      <div id="rpOut" class="prose" style="margin-top:10px">${saved ? html`<div class="tiny muted">${L('Kaydedildi', 'Saved')}: ${new Date(saved.at).toLocaleString(state.settings.lang === 'tr' ? 'tr-TR' : 'en-GB')}</div>${raw(md(saved.text))}` : ''}</div></div>`);
+      <div id="rpOut" class="prose ${saved ? 'ai-result' : ''}" style="margin-top:10px">${saved ? html`<div class="tiny muted">${L('Kaydedildi', 'Saved')}: ${new Date(saved.at).toLocaleString(state.settings.lang === 'tr' ? 'tr-TR' : 'en-GB')}</div>${raw(md(saved.text))}` : ''}</div></div>`);
   $('#rpGen', el)?.addEventListener('click', async (e) => {
     const b = e.target.closest('button'); b.disabled = true;
-    const out = $('#rpOut', el); out.innerHTML = String(html`<div class="row small muted" style="gap:8px">${spinner()}${L('Hazırlanıyor…', 'Preparing…')}</div>`);
+    const out = $('#rpOut', el); out.classList.remove('ai-result'); out.innerHTML = String(html`<div class="row small muted" style="gap:8px">${spinner()}${L('Hazırlanıyor…', 'Preparing…')}</div>`);
     try {
       const text = await ai({ feature: 'weekly-report', maxTokens: 1400,
         system: `You are VERBUM's study coach for a Turkish-speaking adult learning several languages. Write in ${state.settings.lang === 'en' ? 'English' : 'Turkish'}. Use only the data given; do not invent numbers. Treat a category with a single mistake as noise, not a weakness. Be concise.`,
@@ -117,6 +117,7 @@ Mistakes by category: ${w.mistakes.map((m) => `${m.cat} ${m.n} (${m.langs.join('
         onText: (t) => { out.innerHTML = md(t); } });
       await kvSet('report:' + wk, { at: new Date().toISOString(), text });
       out.insertAdjacentHTML('afterbegin', `<div class="tiny muted">${L('Kaydedildi.', 'Saved.')}</div>`);
+      out.classList.add('ai-result');
     } catch (err) { out.innerHTML = String(html`<div class="notice bad">${err instanceof AIError ? err.message : String(err.message || err)}</div>`); }
     b.disabled = false;
   });

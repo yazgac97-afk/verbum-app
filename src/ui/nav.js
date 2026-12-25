@@ -22,7 +22,7 @@ export const SCREENS = {
   library: { icon: 'library', tr: 'Kütüphane', en: 'Library', d: ['Kitapların, okuyucu ve kaynaklı arama', 'Your books, reader and cited search'] },
   quotes: { icon: 'quote', tr: 'Alıntılar', en: 'Quotations', d: ['Alıntılar ve vecizeler', 'Quotations and aphorisms'] },
   collections: { icon: 'folder', tr: 'Koleksiyonlar', en: 'Collections', d: ['Defter, ifadeler, kayıtlar', 'Notebook, phrases, saved items'] },
-  mentor: { icon: 'spark', tr: 'AI Mentor', en: 'AI Mentor', d: ['On modlu kişisel öğretmen', 'Personal tutor in ten modes'] },
+  mentor: { icon: 'spark', tr: 'AI Koç', en: 'AI Coach', d: ['Etkileşimli koç: sohbet geçmişi, alıştırmalar, öneriler', 'Interactive coach: chat history, drills, suggestions'] },
   review: { icon: 'repeat', tr: 'Tekrar', en: 'Review', d: ['Aralıklı tekrar kartları', 'Spaced-repetition cards'] },
   progress: { icon: 'chart', tr: 'Analiz', en: 'Analytics', d: ['İlerleme ve istatistikler', 'Progress and statistics'] },
   settings: { icon: 'gear', tr: 'Ayarlar', en: 'Settings', d: ['Görünüm, öğrenme, veri', 'Appearance, learning, data'] },
