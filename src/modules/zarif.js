@@ -57,10 +57,11 @@ async function item(el, z) {
       <div class="eyebrow" style="margin-top:8px">${L(...(() => { const c = ZARIF_CATS.find((x) => x.id === z.cat); return [c.tr, c.en]; })())} · ${z.role}</div>
       <h1 style="margin:4px 0">${z.plain} <span class="muted" style="font-weight:400">→</span></h1>
       <p class="lede small">${L('Aşağıdakiler aynı işi daha isabetli ya da daha şık görür. Üsluba dikkat et.', 'These do the same job more precisely or more elegantly. Mind the register.')} <span class="tiny muted">EN: ${z.en}</span></p></div>
-    <div class="card"><div class="zf-alts">${z.alts.map((a) => html`<div class="list-row zf-alt">
-      <div class="grow"><div class="row" style="gap:8px;align-items:baseline;flex-wrap:wrap">${lookupable(a.w) ? html`<a class="zf-w" href="${lexHref(a.w)}" title="${L('Sözlük’te TDK maddesi', 'TDK entry in Lexicon')}">${a.w}</a>` : html`<b class="zf-w">${a.w}</b>`}${reg(a.reg)}</div>
-        <p class="small ink2" style="margin:4px 0 0">${a.note}</p></div>
-      ${lookupable(a.w) ? html`<a class="btn ghost sm" href="${tdkUrl(a.w)}" target="_blank" rel="noopener" title="sozluk.gov.tr">${icon('external')}TDK</a>` : ''}</div>`)}</div></div>
+    <div class="card"><p class="tiny muted" style="margin:0 0 6px">${L('Bir karşılığa dokun: ilişkisi, üslubu, doğal örneği, uymadığı yer ve kaynağı açılır. Değiştirmek her zaman gerekmez; sade söz çoğu zaman en iyisidir.', 'Tap an alternative for its relation, register, a natural example, where it does not fit and its source. A change is not always needed; the plain word is often best.')}</p><div class="zf-alts">${z.alts.map((a, k) => html`<div class="zf-alt">
+      <div class="row zf-alt-row"><button class="list-row zf-alt-btn grow" data-alt="${k}" aria-expanded="false" aria-controls="zfd${k}"><span class="grow" style="text-align:left"><span class="row" style="gap:8px;align-items:baseline;flex-wrap:wrap"><b class="zf-word">${a.w}</b>${reg(a.reg)}</span>
+        <span class="small ink2" style="display:block;margin:4px 0 0">${a.note}</span></span>${icon('chevdown')}</button>
+        ${lookupable(a.w) ? html`<a class="zf-w icon-btn" href="${lexHref(a.w)}" title="${L('Sözlük’te TDK maddesi', 'TDK entry in Lexicon')}" aria-label="${L('Sözlük’te aç', 'Open in Lexicon')}: ${a.w}">${icon('book')}</a>` : ''}</div>
+      <div class="zf-detail" id="zfd${k}" hidden>${altDetail(z, a)}</div></div>`)}</div></div>
     <div class="grid g2" style="margin-top:12px">
       <div class="card"><div class="eyebrow">${L('Önce', 'Before')}</div><p class="serif">${z.before}</p></div>
       <div class="card zf-after"><div class="eyebrow">${L('Sonra', 'After')}</div><p class="serif">${z.after}</p></div>
@@ -73,6 +74,7 @@ async function item(el, z) {
       <span class="grow"></span>
       ${prev ? html`<a class="btn ghost sm" href="#/zarif/k/${prev.id}">${icon('back')}${prev.plain}</a>` : ''}
       ${next ? html`<a class="btn ghost sm" href="#/zarif/k/${next.id}">${next.plain} ${icon('chevron')}</a>` : ''}</div>`);
+  $$('[data-alt]', el).forEach((b) => (b.onclick = () => { const d = $('#zfd' + b.dataset.alt, el); d.hidden = !d.hidden; b.setAttribute('aria-expanded', String(!d.hidden)); }));
   $('#zfCard', el).onclick = async (e) => {
     e.currentTarget.disabled = true;
     const { duplicate } = await addCard({ kind: 'sentence', lang: 'tr', ref: 'zarif:' + z.id, deck: L('Türkçe · Zarif Türkçe', 'Turkish · Refined Turkish'),
@@ -80,6 +82,27 @@ async function item(el, z) {
     toast(duplicate ? L('Bu kart zaten destende.', 'This card is already in your deck.') : L('Karta dönüştürüldü.', 'Card created.'), duplicate ? 'info' : 'ok');
     document.dispatchEvent(new Event('verbum:cards-changed'));
   };
+}
+
+// What one alternative is, told only from the recorded data: relation (from the TDK note), register and
+// where it does not fit (from the register), a natural example (only if the item's example uses it), source.
+const UNFIT = {
+  gunluk: ['Resmî yazışmada ve sözleşme dilinde laubali kaçabilir.', 'May sound too casual in formal letters and contracts.'],
+  yazi: ['Arkadaşla sohbette ve kısa mesajda yapay durabilir.', 'May sound stiff in chat and short messages to friends.'],
+  resmi: ['Gündelik konuşmada ve arkadaşa mesajda ağır kaçar.', 'Too heavy for everyday speech and messages to friends.'],
+  edebi: ['Teknik raporda ve kısa iş mesajında süslü durur.', 'Ornate in technical reports and short work messages.'],
+  eski: ['TDK eskimiş sayar: günümüz yazışmalarında çoğu zaman yadırganır.', 'Marked dated by TDK: usually odd in today’s correspondence.'],
+};
+function altDetail(z, a) {
+  const tdk = /TDK/.test(a.note);
+  const rel = /TDK[^.]*“[^”]+”/.test(a.note) ? L('TDK tanımında aynı anlam verilir', 'TDK gives the same meaning') : tdk ? L('TDK notuna dayalı yakın işlev', 'Close function, based on the TDK note') : L('Yakın işlev (editoryal not)', 'Close function (editorial note)');
+  const ex = z.after && z.after.toLocaleLowerCase('tr-TR').includes(a.w.toLocaleLowerCase('tr-TR').replace(/^-/, '').split(' ')[0]) ? z.after : null;
+  return html`<dl class="zf-dl">
+    <dt>${L('İlişki', 'Relation')}</dt><dd>${rel} · “${z.plain}” → <b>${a.w}</b></dd>
+    <dt>${L('Üslup', 'Register')}</dt><dd>${L(...ZARIF_REG[a.reg].slice(0, 2))}</dd>
+    <dt>${L('Doğal örnek', 'Natural example')}</dt><dd>${ex ? html`<span class="serif">${ex}</span>` : html`<span class="muted">${L('Bu karşılık için kayıtlı örnek yok; AI şeridinden “örnek” isteyebilirsin.', 'No recorded example for this one; you can ask the AI strip for examples.')}</span>`}</dd>
+    <dt>${L('Uymadığı yer', 'Where it does not fit')}</dt><dd>${L(...UNFIT[a.reg])}</dd>
+    <dt>${L('Kaynak', 'Source')}</dt><dd>${tdk ? html`TDK Güncel Türkçe Sözlük${lookupable(a.w) ? html` · <a href="${tdkUrl(a.w)}" target="_blank" rel="noopener">sozluk.gov.tr</a>` : ''}` : L('Editoryal not (Verbum)', 'Editorial note (Verbum)')}</dd></dl>`;
 }
 
 // Question bank: (1) which alternative does the same job as the plain word (distractors come from items with
@@ -94,7 +117,7 @@ export function buildQuiz(cat, n = 10, rnd = Math.random) {
     if (opts.length < 3) continue;
     qs.push({ kind: 'match', id: z.id, q: L(`“${z.plain}” (${z.role.toLocaleLowerCase('tr-TR')}) yerine hangisi aynı işi görür?`, `Which one does the job of “${z.plain}” (${z.en})?`), a: right.w, o: opts, why: `${right.w}: ${right.note}`, ex: z.after });
   }
-  const traps = (!cat || cat === 'conj' || cat === 'verb' || cat === 'pron') ? ZARIF_TRAPS.map((t) => ({ kind: 'trap', q: t.q, a: t.a, o: t.o, why: t.why })) : [];
+  const traps = (!cat || cat === 'conj' || cat === 'verb' || cat === 'pron') ? ZARIF_TRAPS.map((t) => ({ kind: 'trap', q: t.q, a: t.a, o: t.o.filter((x) => x !== t.a), why: t.why, accept: t.accept || [], ambiguous: !!t.ambiguous })) : [];
   const nTrap = Math.min(traps.length, cat ? 3 : 4);
   const out = [...shuffle(traps, rnd).slice(0, nTrap), ...qs.slice(0, n - nTrap)];
   return shuffle(out, rnd).slice(0, n);
@@ -104,10 +127,13 @@ async function test(el, cat) {
   const c = ZARIF_CATS.find((x) => x.id === cat);
   crumb(c ? L(c.tr, c.en) : L('Test', 'Test'));
   const qs = buildQuiz(c ? cat : null);
-  let i = 0, right = 0; const wrong = [];
+  const flagged = await kvGet('zarif:flagged', []);
+  const qs2 = qs.filter((q) => !flagged.includes(q.q));
+  qs.length = 0; qs.push(...qs2);
+  let i = 0, right = 0, counted = 0; const wrong = [];
   const show = () => {
     if (i >= qs.length) return finish();
-    const q = qs[i], opts = shuffle([q.a, ...q.o]);
+    const q = qs[i], opts = shuffle([...new Set([q.a, ...q.o])]);
     setContext({ label: L('Zarif Türkçe · test', 'Refined Turkish · test'), lang: 'tr', exercise: `${q.q}\nOptions: ${opts.join(' / ')}`, answer: undefined });
     el.innerHTML = String(html`<div class="hero"><a class="btn ghost sm" href="#/zarif">${icon('back')}${L('Zarif Türkçe', 'Refined Turkish')}</a></div>
       <div class="card" id="zfQuiz"><div class="row between"><span class="eyebrow">${i + 1}/${qs.length}${c ? ' · ' + L(c.tr, c.en) : ''}</span><span class="tiny muted">${q.kind === 'trap' ? L('Tuzak sorusu', 'Trap question') : L('İşlev eşleştirme', 'Function match')} · ${right} ✓</span></div>
@@ -115,22 +141,31 @@ async function test(el, cat) {
         <div class="options">${opts.map((o, k) => html`<button class="option" data-o="${o}"><span class="key">${k + 1}</span><span>${o}</span></button>`)}</div>
         <div id="zfFb"></div></div>`);
     $$('[data-o]', el).forEach((b) => (b.onclick = () => {
-      $$('[data-o]', el).forEach((x) => { x.disabled = true; if (x.dataset.o === q.a) x.classList.add('right'); });
-      const ok = b.dataset.o === q.a;
-      if (ok) right++; else { b.classList.add('wrong'); wrong.push({ ...q, given: b.dataset.o }); }
+      const okSet = [q.a, ...(q.accept || [])];
+      $$('[data-o]', el).forEach((x) => { x.disabled = true; if (okSet.includes(x.dataset.o)) x.classList.add('right'); });
+      const ok = okSet.includes(b.dataset.o);
+      // Questions under editorial review never count against the learner (nor towards the score).
+      if (!q.ambiguous) { counted++; if (ok) right++; else wrong.push({ ...q, given: b.dataset.o }); }
+      if (!ok) b.classList.add('wrong');
       setContext({ label: L('Zarif Türkçe · test', 'Refined Turkish · test'), lang: 'tr', exercise: `${q.q}\nOptions: ${opts.join(' / ')}\nLearner chose: ${b.dataset.o}`, answer: q.a });
       $('#zfFb', el).innerHTML = String(html`<div class="feedback ${ok ? 'ok' : 'bad'}" style="margin-top:12px"><b>${ok ? L('Doğru.', 'Correct.') : L('Doğrusu: ', 'Correct answer: ') + q.a}</b><p class="small" style="margin:6px 0 0">${q.why}</p>${q.ex ? html`<p class="small serif" style="margin:6px 0 0">${q.ex}</p>` : ''}</div>
         <div class="row" style="gap:8px;margin-top:10px">${q.id ? html`<a class="btn ghost sm" href="#/zarif/k/${q.id}">${L('Konuyu aç', 'Open the item')}</a>` : ''}<button class="btn primary" id="nx">${i + 1 < qs.length ? L('Sonraki', 'Next') : L('Sonucu gör', 'See result')} <kbd>N</kbd></button></div>`);
+      $('#zfFb', el).insertAdjacentHTML('beforeend', String(html`${q.ambiguous ? html`<p class="notice small" style="margin-top:8px">${icon('info')} ${L('Editoryal incelemede: iki okuma da kabul edildi; bu soru puana ve hatalara sayılmaz.', 'Under editorial review: both readings accepted; this question does not count towards score or mistakes.')}</p>` : ''}<button class="linkish tiny" id="zfFlag" style="margin-top:6px">${icon('warn')}${L('Soruda sorun var', 'Something is wrong with this question')}</button>`));
+      $('#zfFlag', el).onclick = async (ev) => {
+        const fl = await kvGet('zarif:flagged', []); if (!fl.includes(q.q)) fl.push(q.q); await kvSet('zarif:flagged', fl);
+        if (!q.ambiguous) { counted--; if (ok) right--; else wrong.pop(); }
+        q.ambiguous = true; ev.currentTarget.replaceWith(Object.assign(document.createElement('span'), { className: 'tiny muted', textContent: L('Bildirildi: bu soru puana sayılmayacak ve testlerden çıkarıldı.', 'Reported: this question no longer counts and is left out of tests.') }));
+      };
       $('#nx', el).onclick = () => { i++; show(); };
       $('#nx', el).focus({ preventScroll: true });
     }));
   };
   const finish = async () => {
     const st = await kvGet('zarif:stats', { tests: 0, best: 0, last: null });
-    await kvSet('zarif:stats', { tests: st.tests + 1, best: Math.max(st.best, right), last: { at: new Date().toISOString(), score: right, of: qs.length, cat: cat || 'all' } });
-    setContext({ label: L('Zarif Türkçe · sonuç', 'Refined Turkish · result'), lang: 'tr', text: `Refined Turkish test: ${right}/${qs.length}. Wrong: ${wrong.map((w) => `${w.q} (chose ${w.given}, correct ${w.a})`).join(' | ') || 'none'}` });
+    await kvSet('zarif:stats', { tests: st.tests + 1, best: Math.max(st.best, right), last: { at: new Date().toISOString(), score: right, of: counted, cat: cat || 'all' } });
+    setContext({ label: L('Zarif Türkçe · sonuç', 'Refined Turkish · result'), lang: 'tr', text: `Refined Turkish test: ${right}/${counted}. Wrong: ${wrong.map((w) => `${w.q} (chose ${w.given}, correct ${w.a})`).join(' | ') || 'none'}` });
     el.innerHTML = String(html`<div class="hero"><a class="btn ghost sm" href="#/zarif">${icon('back')}${L('Zarif Türkçe', 'Refined Turkish')}</a></div>
-      <div class="card"><div class="eyebrow">${L('Sonuç', 'Result')}</div><h2 style="margin:4px 0">${right} / ${qs.length}</h2>
+      <div class="card"><div class="eyebrow">${L('Sonuç', 'Result')}</div><h2 style="margin:4px 0">${right} / ${counted}</h2>${counted < qs.length ? html`<p class="tiny muted">${L(`${qs.length - counted} soru editoryal incelemede ya da bildirildiği için sayılmadı.`, `${qs.length - counted} question(s) not counted (under editorial review or reported).`)}</p>` : ''}
       ${wrong.length ? wrong.map((w) => html`<div class="list-row"><span class="grow small">${w.q} — <b>${w.a}</b> <span class="muted">(${w.given})</span></span>${w.id ? html`<a class="btn ghost sm" href="#/zarif/k/${w.id}">${L('Aç', 'Open')}</a>` : ''}</div>`) : html`<p class="small">${L('Hepsi doğru.', 'All correct.')}</p>`}
       <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn primary" id="zfAgain">${icon('undo')}${L('Yeni test', 'New test')}</button><a class="btn" href="#/zarif">${L('Konulara dön', 'Back to items')}</a></div></div>`);
     $('#zfAgain', el).onclick = () => test(el, cat);
@@ -184,7 +219,7 @@ async function studio(el) {
     const found = detectPlain(text).map((x) => { const z = byId(x.id); return `${x.w} → ${z.alts.map((a) => `${a.w} (${a.reg})`).join(', ')}`; });
     try {
       await ai({ feature: 'zarif-studio', maxTokens: 1200,
-        system: `You are a Turkish style editor. Write in Turkish. Rewrite the learner's text in ${{ yazi: 'neutral written Turkish (reports, emails)', resmi: 'formal Turkish correspondence', edebi: 'literary Turkish' }[target]}, keeping the meaning exactly. Prefer the refined alternatives listed (their register is in brackets) but never force a dated or elevated word where it sounds unnatural; at most one elevated word per paragraph. Do not invent words or meanings.`,
+        system: `You are a Turkish style editor. Write in Turkish. Rewrite the learner's text in ${{ yazi: 'neutral written Turkish (reports, emails)', resmi: 'formal Turkish correspondence', edebi: 'literary Turkish' }[target]}, keeping the meaning exactly. Prefer the refined alternatives listed (their register is in brackets) but never force a dated or elevated word where it sounds unnatural; at most one elevated word per paragraph. Do not change a word that already fits the target register — no change for the sake of variety; every change must improve precision, rhythm or register, and an unchanged text is a valid answer. Keep numbers, names, dates, negation, conditions and certainty exactly. Do not invent words or meanings.`,
         prompt: `Text:\n"""${text.slice(0, 3000)}"""\n\nRefined alternatives available for the everyday words found:\n${found.join('\n') || '(none found — improve connectors and verbs where natural)'}\n\nReturn: 1) the refined text, 2) a short bullet list "değişen → yeni (neden)", 3) one sentence on register.`,
         onText: (txt) => { out.innerHTML = md(txt); } });
     } catch (err) { out.innerHTML = String(html`<div class="notice bad">${err instanceof AIError ? err.message : String(err.message || err)}</div>`); }

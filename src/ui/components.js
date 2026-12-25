@@ -9,7 +9,7 @@ import {
   Play, Pause, SkipForward, Lightbulb, Command, Wifi, NotebookPen, Highlighter, Languages, GripVertical, ZoomIn, ZoomOut,
   LocateFixed, Map as MapIcon, LogOut, Palette, Contrast, Type, House, Info, TriangleAlert, CircleCheck, CircleX, Ellipsis,
   ArrowUp, Brain, Flame, Clock, TrendingUp, Target, Rows3, LayoutGrid, Minus, ChevronLeft, ExternalLink, Download, FileText,
-  ArrowDown, Send, ArrowUpRight, CalendarDays, MoveRight, Redo2, ScanSearch, Timer, MicOff, WifiOff,
+  ArrowDown, Send, ArrowUpRight, CalendarDays, MoveRight, Redo2, ScanSearch, Timer, MicOff, WifiOff, Mail,
 } from 'lucide';
 
 // Lucide outline icons (ISC licence) — imported per icon so the bundle only carries what is used.
@@ -25,7 +25,7 @@ const LUCIDE = {
   translate: Languages, grip: GripVertical, zoomin: ZoomIn, zoomout: ZoomOut, target: LocateFixed, map: MapIcon, logout: LogOut,
   palette: Palette, contrast: Contrast, type: Type, home: House, info: Info, warn: TriangleAlert, ok: CircleCheck, err: CircleX,
   more: Ellipsis, up: ArrowUp, brain: Brain, flame: Flame, clock: Clock, trend: TrendingUp, goal: Target, rows: Rows3, grid: LayoutGrid,
-  minus: Minus, external: ExternalLink, file: FileText, down: ArrowDown, send: Send, open: ArrowUpRight, calendar: CalendarDays,
+  minus: Minus, external: ExternalLink, file: FileText, down: ArrowDown, send: Send, mail: Mail, open: ArrowUpRight, calendar: CalendarDays,
 };
 const attrs = (o) => Object.entries(o).map(([k, v]) => `${k}="${esc(String(v))}"`).join(' ');
 const nodeSvg = (n) => (Array.isArray(n) ? n.map((c) => `<${c[0]} ${attrs(c[1])}/>`).join('') : '');
@@ -78,10 +78,10 @@ export function modal(contentHtml, { onClose, label = '' } = {}) {
   return { el: back.firstElementChild, close, dismiss: () => finish(false, false) };
 }
 
-export function confirmBox(text) {
+export function confirmBox(text, { okText } = {}) {
   return new Promise((resolve) => {
     const m = modal(`<p class="lede">${esc(text)}</p><div class="row" style="justify-content:flex-end;margin-top:16px">
-      <button class="btn" data-no>${esc(L('Vazgeç', 'Cancel'))}</button><button class="btn primary" data-yes>${esc(L('Onayla', 'Confirm'))}</button></div>`,
+      <button class="btn" data-no>${esc(L('Vazgeç', 'Cancel'))}</button><button class="btn primary" data-yes>${esc(okText || L('Onayla', 'Confirm'))}</button></div>`,
       { onClose: () => resolve(false) });
     m.el.querySelector('[data-no]').onclick = () => { m.close(); };
     m.el.querySelector('[data-yes]').onclick = () => { resolve(true); m.dismiss(); };

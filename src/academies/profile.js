@@ -76,8 +76,18 @@ export async function setWordState(lang, lemma, sense, patch) {
 
 // ── Mistake intelligence ──
 export const MISTAKE_CATS = [['article', 'Tanımlık', 'Article'], ['gender', 'Cinsiyet', 'Gender'], ['agreement', 'Uyum', 'Agreement'], ['vocab', 'Kelime', 'Vocabulary'], ['pron', 'Telaffuz', 'Pronunciation'], ['tense', 'Zaman', 'Tense'], ['mood', 'Kip', 'Mood'], ['prep', 'Edat', 'Preposition'], ['order', 'Sözcük sırası', 'Word order'], ['conj', 'Çekim', 'Conjugation'], ['translate', 'Çeviri', 'Translation'], ['register', 'Üslup', 'Register'], ['falsefriend', 'Yalancı eş', 'False friend'], ['interference', 'Dil karışması', 'Language interference'], ['spelling', 'Yazım / aksan', 'Spelling / accents']];
+// One entry per item per day: reopening a lesson, retaking a test or reloading the page does not count the
+// same mistake twice. Returns false when it was already recorded today.
 export async function recordMistake(lang, cat, item, detail = '') {
-  await db.put('sessions', { id: uid('mis'), kind: 'mistake', lang, cat, item: String(item).slice(0, 200), detail: String(detail).slice(0, 300), at: new Date().toISOString() });
+  const it = String(item).slice(0, 200), day = new Date().toDateString();
+  const dup = (await db.byIndex('sessions', 'kind', 'mistake')).some((m) => m.lang === lang && m.item === it && new Date(m.at).toDateString() === day);
+  if (dup) return false;
+  await db.put('sessions', { id: uid('mis'), kind: 'mistake', lang, cat, item: it, detail: String(detail).slice(0, 300), at: new Date().toISOString() });
+  return true;
+}
+/** How an item was answered: first try wrong/right, and the follow-up “try again” independent or assisted. */
+export async function recordAttempt(lang, item, rec) {
+  await db.put('sessions', { id: uid('att'), kind: 'attempt', lang, item: String(item).slice(0, 200), ...rec, at: new Date().toISOString() });
 }
 export async function mistakes(lang) { return (await db.byIndex('sessions', 'kind', 'mistake')).filter((m) => !lang || m.lang === lang); }
 // A category counts as a recurring weakness only with ≥3 mistakes on ≥2 different days in 30 days.

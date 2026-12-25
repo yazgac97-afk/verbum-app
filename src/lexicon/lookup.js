@@ -69,10 +69,10 @@ export async function lookup(word, lang = 'en', { force = false } = {}) {
   word = (word || '').trim();
   if (!word) return null;
   const k = key(word, lang);
-  if (!force) {
-    const c = await db.get('lex', k);
-    if (c && (Date.now() - new Date(c.fetchedAt).getTime()) / 86400000 < CACHE_DAYS) return c;
-  }
+  const cached = await db.get('lex', k);
+  if (!force && cached && (Date.now() - new Date(cached.fetchedAt).getTime()) / 86400000 < CACHE_DAYS) return { ...cached, fromCache: true };
+  // Offline: an older cached copy is better than nothing; it is labelled with its date.
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return cached ? { ...cached, fromCache: true, stale: true } : { key: k, word, lang, found: false, offline: true, errors: [{ src: 'all', kind: 'network', msg: 'offline' }], sources: [] };
   const res = { key: k, word, lang, fetchedAt: new Date().toISOString(), sources: [], errors: [], wikt: null, tdk: null, restDefs: null };
 
   const jobs = [
@@ -97,8 +97,11 @@ export async function lookup(word, lang = 'en', { force = false } = {}) {
   }
   await Promise.all(jobs);
   res.found = !!(res.wikt || res.tdk || res.restDefs);
+  // “Not found” (the source answered: no such entry) and “could not reach the source” are different results.
+  res.networkFail = !res.found && res.errors.length > 0 && res.errors.every((e) => e.kind === 'network');
   // Only cache successful lookups so a network failure can be retried.
   if (res.found) await db.put('lex', res);
+  else if (res.networkFail && cached) return { ...cached, fromCache: true, stale: true };
   return res;
 }
 

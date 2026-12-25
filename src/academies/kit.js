@@ -9,7 +9,8 @@ import { VOICE, deckName } from './registry.js';
 
 // ── Text normalisation ──
 export const nfc = (s) => String(s ?? '').normalize('NFC');
-export const stripAccents = (s) => nfc(s).normalize('NFD').replace(/\p{M}+/gu, '').normalize('NFC');
+// Used to tell “right except for accents/letters like œ, ñ, ı” (reported, not accepted) from a wrong answer.
+export const stripAccents = (s) => nfc(s).replace(/œ/g, 'oe').replace(/Œ/g, 'OE').replace(/æ/g, 'ae').replace(/ı/g, 'i').replace(/İ/g, 'I').normalize('NFD').replace(/\p{M}+/gu, '').normalize('NFC');
 export function norm(s, lang = 'en') {
   return nfc(s).replace(/[’‘`´]/g, "'").replace(/[“”«»„]/g, '"').replace(/ /g, ' ')
     .replace(/\s*'\s*/g, "'").replace(/[.!?¡¿;:,"]+/g, ' ').replace(/\s+/g, ' ').trim().toLocaleLowerCase(lang === 'tr' ? 'tr-TR' : lang);
@@ -95,7 +96,9 @@ if (typeof window !== 'undefined') window.addEventListener('hashchange', () => s
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 /** Mounts a player into `host`. segs: [{text, tr?, who?}] */
-export function player(host, segs, lang, { region = '', title = '', showTr = false, showText = true } = {}) {
+// external: the page shows the text itself (reading) — the player then has no second copy of the text;
+// onSeg(i, playing) lets the page highlight the line being read.
+export function player(host, segs, lang, { region = '', title = '', showTr = false, showText = true, external = false, onSeg } = {}) {
   let i = 0, playing = false, loop = false, rate = Number(sessionStorage.getItem('vrate') || 1), timer = null, token = 0;
   let textOn = showText, trOn = showTr;
   const tag = voiceTag(lang, region), info = voiceInfo(lang, region);
@@ -108,16 +111,17 @@ export function player(host, segs, lang, { region = '', title = '', showTr = fal
         <button class="icon-btn ${loop ? 'on' : ''}" data-a="loop" aria-pressed="${loop}" aria-label="${L('Cümleyi döngüye al', 'Loop sentence')}" title="${L('Cümle döngüsü', 'Loop sentence')}">${icon('repeat')}</button>
         <label class="vp-speed"><select class="input sm" data-a="rate" aria-label="${L('Oynatma hızı', 'Playback speed')}">${SPEEDS.map((s) => html`<option value="${s}" ${s === rate ? 'selected' : ''}>${s}×</option>`)}</select></label>
         <span class="grow"></span>
-        <button class="btn ghost sm ${textOn ? 'on' : ''}" data-a="text" aria-pressed="${textOn}">${L('Metin', 'Transcript')}</button>
-        <button class="btn ghost sm ${trOn ? 'on' : ''}" data-a="tr" aria-pressed="${trOn}">${L('Çeviri', 'Translation')}</button>
+        ${external ? '' : html`<button class="btn ghost sm ${textOn ? 'on' : ''}" data-a="text" aria-pressed="${textOn}">${L('Metin', 'Transcript')}</button>
+        <button class="btn ghost sm ${trOn ? 'on' : ''}" data-a="tr" aria-pressed="${trOn}">${L('Çeviri', 'Translation')}</button>`}
       </div>
       <div class="vp-meta tiny muted">${icon(info.ok ? 'speaker' : 'warn')} ${info.text} · ${L('İnsan kaydı değildir.', 'Not a human recording.')} · ${i + 1}/${segs.length}</div>
-      <ol class="vp-segs">${segs.map((s, k) => html`<li class="${k === i ? 'cur' : ''}"><button class="vp-seg" data-seg="${k}" aria-label="${L('Bu cümleden çal', 'Play from this sentence')} ${k + 1}">${s.who ? html`<b class="vp-who">${s.who}:</b> ` : ''}<span class="vp-t ${textOn ? '' : 'blur'}" lang="${lang}">${s.text}</span></button>${trOn && s.tr ? html`<div class="vp-tr small muted">${s.tr}</div>` : ''}</li>`)}</ol>
+      ${external ? '' : html`<ol class="vp-segs">${segs.map((s, k) => html`<li class="${k === i ? 'cur' : ''}"><button class="vp-seg" data-seg="${k}" aria-label="${L('Bu cümleden çal', 'Play from this sentence')} ${k + 1}">${s.who ? html`<b class="vp-who">${s.who}:</b> ` : ''}<span class="vp-t ${textOn ? '' : 'blur'}" lang="${lang}">${s.text}</span></button>${trOn && s.tr ? html`<div class="vp-tr small muted">${s.tr}</div>` : ''}</li>`)}</ol>`}
     </div>`);
   };
   const say = (k) => {
     const my = ++token, text = segs[k]?.text; if (!text) return;
-    const done = () => { if (my !== token || !playing) return; if (loop) return say(i); if (i < segs.length - 1) { i++; draw(); say(i); } else { playing = false; draw(); } };
+    onSeg?.(k, true);
+    const done = () => { if (my !== token || !playing) return; if (loop) return say(i); if (i < segs.length - 1) { i++; draw(); say(i); } else { playing = false; onSeg?.(i, false); draw(); } };
     clearTimeout(timer);
     const eng = ttsEngine();
     if (eng === 'web') {
@@ -135,7 +139,8 @@ export function player(host, segs, lang, { region = '', title = '', showTr = fal
     } else { playing = false; toast(info.text, 'warn'); draw(); }
   };
   const api = {
-    stop() { playing = false; token++; clearTimeout(timer); stopSpeaking(); if (host.isConnected) draw(); },
+    stop() { playing = false; token++; clearTimeout(timer); stopSpeaking(); onSeg?.(i, false); if (host.isConnected) draw(); },
+    playFrom(k) { i = Math.max(0, Math.min(segs.length - 1, k)); if (active && active !== api) active.stop(); active = api; playing = true; draw(); say(i); },
   };
   host.onclick = (e) => {
     const b = e.target.closest('[data-a],[data-seg]'); if (!b || b.tagName === 'SELECT') return;
@@ -162,9 +167,9 @@ export function sayOnce(text, lang, { region = '', rate = 1 } = {}) {
 }
 
 // ── Cards ──
-export async function toDeck({ lang, sub, front, back, ref, extra = {}, kind }) {
+export async function toDeck({ lang, sub, front, back, ref, extra = {}, kind, quiet = false }) {
   const { duplicate, card } = await addCard({ kind: kind || (sub === 'vocab' ? 'word' : sub === 'grammar' || sub === 'conj' ? 'custom' : 'sentence'), lang, ref, deck: deckName(lang, sub), front, back, extra: { sub, ...extra } });
-  toast(duplicate ? L('Bu kart zaten destende.', 'This card is already in your deck.') : L('Karta dönüştürüldü: ', 'Card created: ') + deckName(lang, sub), duplicate ? 'info' : 'ok');
+  if (!quiet) toast(duplicate ? L('Bu kart zaten destende.', 'This card is already in your deck.') : L('Karta dönüştürüldü: ', 'Card created: ') + deckName(lang, sub), duplicate ? 'info' : 'ok');
   document.dispatchEvent(new Event('verbum:cards-changed'));
   return card;
 }

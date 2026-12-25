@@ -73,6 +73,7 @@ export async function chains(el, params) {
   if (params[1] === 'new') return newChain(el);
   if (params[1]) return chainView(el, params[1], params[2] === 'test');
   const list = await listChains();
+  globalThis.verbumCrumb?.(L('Hafıza zincirleri', 'Memory chains'));
   el.innerHTML = String(html`<a class="btn ghost sm" href="#/review">${icon('back')}${L('Tekrar', 'Review')}</a>
     <div class="hero"><h1>${L('Hafıza zincirleri', 'Memory chains')}</h1><p class="lede">${L('Aynı gün öğrendiğin kelimeleri sırayla tek bir hikâyede birbirine bağlar: her kelime bir sonrakine “kapı açar”. Zinciri baştan sona yürüyerek bütün kelimeleri birlikte hatırlarsın.', 'Links the words you learned on the same day into one story in order: each word “opens the door” to the next. Walk the chain from start to end to recall all of them together.')}</p></div>
     <a class="btn primary" href="#/review/chain/new">${icon('plus')}${L('Yeni zincir', 'New chain')}</a>
@@ -138,6 +139,7 @@ async function chainView(el, id, test) {
   if (!ch || ch.kind !== 'mchain') { el.innerHTML = String(html`<a class="btn ghost sm" href="#/review/chain">${icon('back')}${L('Zincirler', 'Chains')}</a><p>${L('Zincir bulunamadı.', 'Chain not found.')}</p>`); return; }
   const cards = await Promise.all(ch.cards.map((cid) => db.get('cards', cid)));
   const lang = cards.find(Boolean)?.lang || 'tr';
+  globalThis.verbumCrumb?.(`${L('Hafıza zinciri', 'Memory chain')} · ${ch.title || ''}`.replace(/ · $/, ''));
   el.innerHTML = String(html`<a class="btn ghost sm" href="#/review/chain">${icon('back')}${L('Zincirler', 'Chains')}</a>
     <div class="row between" style="align-items:center;gap:8px;flex-wrap:wrap"><h2>${ch.title || L('Hafıza zinciri', 'Memory chain')}</h2>${ch.src === 'ai' ? html`<span class="badge d">${L('AI yazdı', 'Written by AI')}</span>` : html`<span class="badge b">${L('Senin zincirin', 'Your chain')}</span>`}</div>
     <div class="seg" style="margin-bottom:12px"><a class="seg-a ${test ? '' : 'on'}" href="#/review/chain/${id}">${L('Oku', 'Read')}</a><a class="seg-a ${test ? 'on' : ''}" href="#/review/chain/${id}/test">${L('Zinciri yürü (sına)', 'Walk the chain (test)')}</a></div>

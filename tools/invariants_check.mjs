@@ -1,0 +1,31 @@
+// Unit checks for the rule-based critical-change detector (bundled with esbuild, run in Node).
+import { build } from 'esbuild';
+const out = await build({ entryPoints: ['src/core/invariants.js'], bundle: true, format: 'esm', platform: 'neutral', write: false, logLevel: 'silent',
+  plugins: [{ name: 'state', setup(b) { b.onResolve({ filter: /state\.js$/ }, () => ({ path: 'state', namespace: 's' })); b.onLoad({ filter: /.*/, namespace: 's' }, () => ({ contents: 'export const L = (tr) => tr;' })); } }] });
+const mod = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
+const { compareFacets, facets } = mod;
+let pass = 0, fail = 0;
+const ok = (name, c, info = '') => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') + name + (c ? '' : ' — ' + JSON.stringify(info))); };
+const has = (r, cls) => r.some((x) => x.cls === cls);
+const O = 'Teklifinizi değerlendirebiliriz ancak bugün işlem teyidi veremiyoruz.';
+let r = compareFacets(O, 'Teklifinizi memnuniyetle değerlendireceğiz; ancak işlem teyidi veremiyoruz.');
+ok('possibility → commitment is flagged', has(r, 'mod') && r.find((x) => x.cls === 'mod').note.includes('taahhüd'), r);
+ok('dropping “bugün” is flagged as time', has(r, 'time'), r);
+ok('negation kept → not flagged', !has(r, 'neg'), r);
+r = compareFacets(O, 'Teklifinizi değerlendirebiliriz; ne var ki bugün işlem onayı veremiyoruz.');
+ok('a safe diplomatic rewrite raises no time/modality/negation flag', !has(r, 'mod') && !has(r, 'time') && !has(r, 'neg'), r);
+r = compareFacets(O, 'Teklifinizi değerlendirebiliriz ve bugün işlem teyidi verebiliriz.');
+ok('removing the negation is flagged', has(r, 'neg'), r);
+r = compareFacets('Could you refresh the quote for 5,000 shares? Indicative only.', 'Please send an updated firm quote for 500 shares.');
+ok('5,000 → 500 flagged as number', has(r, 'num'), r);
+ok('indicative → firm flagged as modality', has(r, 'mod'), r);
+r = compareFacets('Could you refresh the quote for 5,000 shares? Indicative only.', 'Would you kindly refresh your indicative quote for 5.000 shares?');
+ok('5,000 = 5.000 and indicative kept → no number flag', !has(r, 'num'), r);
+r = compareFacets('Ali yarın toplantıya gelirse karar veririz.', 'Karar yarın verilecek.');
+ok('lost condition, name and person are flagged', has(r, 'cond') && has(r, 'name') === false && has(r, 'subj'), r);
+r = compareFacets('Teklifi Mehmet Bey onayladı.', 'Teklifi Ahmet Bey onayladı.');
+ok('changed name flagged', has(r, 'name'), r);
+r = compareFacets('We cannot confirm today.', 'We can confirm today.');
+ok('EN negation flagged', has(r, 'neg'), r);
+ok('facets: veremiyoruz is negated 1pl', facets('veremiyoruz').neg.length === 1 && facets('veremiyoruz').subj[0] === '1pl', facets('veremiyoruz'));
+console.log(`${pass}/${pass + fail} passed`); process.exit(fail ? 1 : 0);

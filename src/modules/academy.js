@@ -5,7 +5,7 @@ import { COURSES, listFor, TR_LISTS } from '../data/wordlists.js';
 import { lookup, summarize } from '../lexicon/lookup.js';
 import { entryView, bindEntry, runAI, saveWord, anatomyView } from './shared.js';
 import { dailyPlan } from './today.js';
-import { db, kvGet } from '../core/db.js';
+import { db, kvGet, kvSet } from '../core/db.js';
 import { lower } from '../core/turkish.js';
 import { learnState, STATE_LABEL } from '../srs/srs.js';
 
@@ -75,7 +75,7 @@ const LADDER = () => [[L('Karşılaşılan', 'Encountered'), L('Sözlükte bakı
 // 04 · VOCABULARY ACADEMY — courses, lesson flow (source entry → context → recall → card), set quiz,
 // and the historical-language academy with Modern ⇄ Historical Turkish tools.
 export async function render(el, params) {
-  if (params[0] === 'daily') return dailySet(el);
+  if (params[0] === 'daily') return dailySet(el, params[1]);
   if (params[0] === 'course') return course(el, params[1]);
   if (params[0] === 'historical') return historical(el);
   const cards = await db.all('cards');
@@ -102,10 +102,31 @@ export async function render(el, params) {
   el.querySelectorAll('[data-cat]').forEach((b) => (b.onclick = () => { catFilter = b.dataset.cat; el.querySelectorAll('[data-cat]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', String(x === b)); }); $('#courses', el).innerHTML = String(drawCourses()); }));
 }
 
-async function dailySet(el) {
+// Today's 10+10 can be split: Turkish 10, English 10, or five at a time. Words already taken into cards today
+// are left out, so a part can be finished later without repeating the first half.
+async function dailySet(el, part) {
   const p = await dailyPlan();
-  const words = [...p.newTr.map((x) => ({ ...x, lang: 'tr' })), ...p.newEn.map((x) => ({ ...x, lang: 'en' }))];
-  lesson(el, words, L('Günün 10+10 kelimesi', 'Today’s 10+10 words'));
+  const cards = await db.all('cards');
+  const have = new Set(cards.filter((c) => c.kind === 'word').map((c) => (c.lang || 'tr') + ':' + String(c.front).toLocaleLowerCase('tr-TR')));
+  const left = (xs, lang) => xs.map((x) => ({ ...x, lang })).filter((x) => !have.has(lang + ':' + String(x.word || x.w || x.front || '').toLocaleLowerCase('tr-TR')));
+  // Today's set is fixed the first time it is opened, so finishing one part does not pull in new words.
+  let set = await kvGet('daily:set:' + p.key, null);
+  if (!set) { set = { tr: p.newTr, en: p.newEn }; await kvSet('daily:set:' + p.key, set); }
+  const tr = left(set.tr, 'tr'), en = left(set.en, 'en');
+  const all = [...tr, ...en];
+  if (part === 'tr') return lesson(el, tr, L('Günün Türkçe kelimeleri', 'Today’s Turkish words'));
+  if (part === 'en') return lesson(el, en, L('Günün İngilizce kelimeleri', 'Today’s English words'));
+  if (part === 'five') return lesson(el, [...tr.slice(0, 5), ...en.slice(0, 5)].filter(Boolean), L('5 + 5 kelime', '5 + 5 words'));
+  if (part === 'all') return lesson(el, all, L('Günün 10+10 kelimesi', 'Today’s 10+10 words'));
+  globalThis.verbumCrumb?.(L('Günün kelimeleri', 'Today’s words'));
+  el.innerHTML = String(html`<a class="btn ghost small" href="#/academy">${icon('back')}${L('Akademi', 'Academy')}</a>
+    <div class="hero"><h1>${L('Günün 10+10 kelimesi', 'Today’s 10+10 words')}</h1><p class="lede">${L(`Kalan: ${tr.length} Türkçe, ${en.length} İngilizce. İstersen bölerek çalış; yarım kalan kısım burada bekler.`, `Left: ${tr.length} Turkish, ${en.length} English. Split it if you like; the unfinished part waits here.`)}</p></div>
+    ${all.length ? html`<div class="grid g2">
+      <a class="card hover" href="#/academy/daily/five"><b>${L('5 + 5', '5 + 5')}</b><div class="small muted">${L('Yaklaşık 8 dk', 'About 8 min')}</div></a>
+      <a class="card hover ${tr.length ? '' : 'disabled'}" href="#/academy/daily/tr"><b>${L(`Yalnız Türkçe (${tr.length})`, `Turkish only (${tr.length})`)}</b><div class="small muted">${L('Kelime aşamaları: tanı → anlamını hatırla → kendi cümlende kullan', 'Stages: recognise → recall the meaning → use it in a sentence')}</div></a>
+      <a class="card hover ${en.length ? '' : 'disabled'}" href="#/academy/daily/en"><b>${L(`Yalnız İngilizce (${en.length})`, `English only (${en.length})`)}</b></a>
+      <a class="card hover" href="#/academy/daily/all"><b>${L(`Hepsi (${all.length})`, `All (${all.length})`)}</b><div class="small muted">${L(`Yaklaşık ${Math.round(all.length * 1.5)} dk`, `About ${Math.round(all.length * 1.5)} min`)}</div></a></div>`
+    : html`<div class="notice ok">${icon('ok')}<div>${L('Bugünün kelimelerinin hepsi kartlarında. Tekrarla pekiştir.', 'All of today’s words are in your cards. Consolidate through review.')} <a href="#/review">${L('Tekrar', 'Review')}</a></div></div>`}`);
 }
 async function course(el, id) {
   const c = COURSES.find((x) => x.id === id);
@@ -242,7 +263,7 @@ function historical(el) {
   const conv = (mode) => {
     pane.innerHTML = String(html`<div class="card"><textarea class="input" id="in" placeholder="${mode === 'm2h' ? L('Örn: Toplantıya katılamayacağımı saygıyla bildiririm.', 'E.g. I respectfully inform you that I cannot attend the meeting.') : L('Örn: Maruzatımı arz eder, emr ü ferman hazret-i men lehü’l-emrindir.', 'Paste a historical Turkish passage…')}"></textarea><button class="btn primary" id="go" style="margin-top:10px">${L('Dönüştür', 'Convert')}</button></div><div class="card" id="o" style="margin-top:12px;display:none"></div>`);
     $('#go', pane).onclick = () => { const v = $('#in', pane).value.trim(); if (!v) return; const o = $('#o', pane); o.style.display = ''; o.insertAdjacentHTML('beforebegin', ''); runAI(o, {
-      system: 'You are VERBUM\'s Ottoman Turkish specialist. Never fabricate historical expressions. Mark every archaic or unusual form explicitly and say how it would sound today (affected, ceremonial, humorous, natural). If unsure whether an expression was actually used, say so.',
+      system: 'You are VERBUM\'s Ottoman Turkish specialist. Never fabricate historical expressions. Mark every archaic or unusual form explicitly and say how it would sound today (affected, ceremonial, humorous, natural). If unsure whether an expression was actually used, say so. Ottoman spelling often leaves short vowels unwritten, so a written form can have several readings: whenever a word or construction is ambiguous, list the plausible readings under a line starting with "Belirsizlik:" and say which one you chose and why. Never present a reconstruction as an attested quotation.',
       prompt: mode === 'm2h' ? `Propose historically appropriate late-Ottoman alternatives for this modern Turkish text (2 variants: moderately elevated / fully Ottoman). For each variant give PARALLEL VIEWS: (1) Latin transliteration, (2) Arabic-script Ottoman spelling — and state clearly that both are your stylistic reconstruction, not an attested historical quotation. Then a word-by-word gloss of the archaic terms and a note on register and on how it would sound today. Text: "${v}"` : `Render this historical Turkish text in clear modern Turkish. Then list each archaic word or construction with its modern meaning and a note on its origin ONLY if you are confident (label confidence). Text: "${v}"`,
     }); };
   };

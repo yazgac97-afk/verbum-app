@@ -65,10 +65,12 @@ export const db = {
     return tx(store, 'readwrite', (st) => { rows.forEach((r) => st.delete(r[key])); });
   },
   count: (store) => tx(store, 'readonly', (st) => req2p(st.count())),
+  // The last n rows by key (ids are time-based, so this is roughly the most recent n).
+  lastN: (store, n) => tx(store, 'readonly', (st) => new Promise((res) => { const out = []; const rq = st.openCursor(null, 'prev'); rq.onsuccess = () => { const c = rq.result; if (c && out.length < n) { out.push(c.value); c.continue(); } else res(out); }; rq.onerror = () => res(out); })),
   // Several stores in ONE transaction: either every write lands or none does.
   putAtomic: (writes) => open().then((d) => new Promise((resolve, reject) => {
     const t = d.transaction([...new Set(writes.map((w) => w[0]))], 'readwrite');
-    for (const [store, val] of writes) t.objectStore(store).put(val);
+    for (const [store, val, op] of writes) { if (op === 'del') t.objectStore(store).delete(val); else t.objectStore(store).put(val); }
     t.oncomplete = () => resolve(true); t.onerror = () => reject(t.error); t.onabort = () => reject(t.error);
   })),
 };
@@ -128,6 +130,7 @@ export async function listBackups() { return (await db.all('kv')).filter((r) => 
 export async function importAll(data, { merge = true } = {}) {
   const info = inspectBackup(data);
   if (!info.ok) throw new Error('Not a valid Verbum backup file');
+  if (!merge && (Object.keys(info.bad).length || info.problems.length)) throw new Error('Damaged backup: only merging is allowed');
   if (!merge) { const snap = await exportAll({ skipLex: true }); await db.put('kv', { k: 'backup:pre-restore-' + new Date().toISOString().slice(0, 19), v: { at: new Date().toISOString(), data: snap } }); }
   const summary = {};
   for (let [name, rows] of Object.entries(data.stores || {})) {

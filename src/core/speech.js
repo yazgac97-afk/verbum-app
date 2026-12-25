@@ -23,7 +23,8 @@ export function voicesFor(lang) {
 }
 
 /** Speak text. Returns a promise of { ok, engine, reason? }. Never throws. */
-export async function speakText(text, lang = 'tr', { rate = 1, voice = '' } = {}) {
+// onEnd fires when the utterance finishes (web), or after an estimate of its length (Android bridge has no end event).
+export async function speakText(text, lang = 'tr', { rate = 1, voice = '', onEnd } = {}) {
   const engine = ttsEngine();
   const tag = LANG[lang] || lang || 'tr-TR';
   if (!text) return { ok: false, engine, reason: 'empty' };
@@ -33,6 +34,7 @@ export async function speakText(text, lang = 'tr', { rate = 1, voice = '' } = {}
       u.lang = tag; u.rate = rate;
       const vs = voicesFor(lang);
       u.voice = vs.find((v) => v.name === voice) || vs[0] || null;
+      if (onEnd) { u.onend = () => onEnd(); u.onerror = () => onEnd(); }
       speechSynthesis.cancel(); speechSynthesis.speak(u);
       return { ok: true, engine, voice: u.voice?.name || '' };
     } catch (e) { return { ok: false, engine, reason: String(e.message || e) }; }
@@ -43,6 +45,7 @@ export async function speakText(text, lang = 'tr', { rate = 1, voice = '' } = {}
     try { r = b.speak(String(text), tag, String(rate)); } catch { r = -9; }
     if (r === -2) { await new Promise((res) => setTimeout(res, 900)); try { r = b.speak(String(text), tag, String(rate)); } catch { r = -9; } }
     // TextToSpeech.speak returns SUCCESS (0) or ERROR (-1).
+    if (r === 0 && onEnd) setTimeout(onEnd, Math.max(1200, (String(text).length * 75) / rate + 400));
     return r === 0 ? { ok: true, engine } : { ok: false, engine, reason: r === -2 ? 'initialising' : r === -9 ? 'bridge' : 'engine' };
   }
   return { ok: false, engine, reason: 'unsupported' };

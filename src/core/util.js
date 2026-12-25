@@ -103,5 +103,10 @@ export function md(text) {
   s = s.replace(/^\d+\. (.*)$/gm, '<li class="ol">$1</li>').replace(/(<li class="ol">.*<\/li>\n?)+/g, (m) => `<ol>${m.replace(/\n/g, '')}</ol>`);
   s = s.replace(/(<\/(?:ul|ol|div|h3|h4|pre)>)\n/g, '$1');
   s = s.replace(/\n{2,}/g, '</p><p>').replace(/\n/g, '<br>');
+  // Arabic-script runs (Ottoman spellings) get the Arabic font and right-to-left direction, isolated from
+  // the surrounding Latin text so punctuation does not jump.
+  s = s.replace(ARABIC_RUN, (m) => `<span class="arabic" dir="rtl" lang="ota-Arab">${m}</span>`);
   return `<p>${s}</p>`;
 }
+const AR = '\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF\\uFB50-\\uFDFF\\uFE70-\\uFEFC';
+const ARABIC_RUN = new RegExp(`[${AR}](?:[${AR}\\u200C\\u200D\\u064B-\\u065F\\s]*[${AR}])?`, 'g');

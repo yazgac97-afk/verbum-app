@@ -4,7 +4,7 @@ import { exportAll, importAll, inspectBackup, kvSet } from '../core/db.js';
 
 // Last successful export (shown in Settings; drives the weekly backup reminder).
 const markBackup = () => kvSet('meta:lastBackup', new Date().toISOString()).catch(() => {});
-import { modal } from './components.js';
+import { modal, icon } from './components.js';
 
 const STORE_NAME = { cards: ['Kartlar', 'Cards'], revlog: ['Tekrar kayıtları', 'Review history'], notes: ['Notlar, alıntılar, ifadeler', 'Notes, quotes, phrases'], sessions: ['Oturumlar ve sohbetler', 'Sessions & conversations'], books: ['Kitap bilgileri', 'Book records'], chunks: ['Kitap metinleri', 'Book text'], lex: ['Sözlük önbelleği', 'Dictionary cache'], usage: ['AI kullanım kaydı', 'AI usage log'], kv: ['Ayarlar ve günlük durum', 'Settings & daily state'] };
 const nameOf = (k) => L(...(STORE_NAME[k] || [k, k]));
@@ -77,14 +77,17 @@ export async function importFlow(file) {
   try { data = JSON.parse(await file.text()); } catch { toast(L('Bu dosya okunamadı: geçerli bir JSON değil.', 'This file could not be read: it is not valid JSON.'), 'bad', 5000); return false; }
   const info = inspectBackup(data);
   if (!info.ok) { toast(L('Bu bir Verbum yedeği değil ya da bozuk.', 'This is not a Verbum backup, or it is damaged.'), 'bad', 5000); return false; }
+  // A file with damaged rows may only be merged: replacing would clear current data and write back less.
+  const damaged = Object.keys(info.bad).length > 0 || info.problems.length > 0;
   return new Promise((resolve) => {
     const body = html`<h2>${L('Yedeği geri yükle', 'Restore backup')}</h2>
+      ${damaged ? html`<div class="notice warn small">${icon('warn')}<div>${L('Bu dosyada bozuk ya da tanınmayan kayıtlar var. Mevcut verinin üzerine yazılmasın diye yalnızca “Birleştir” açık.', 'This file has damaged or unrecognised entries. To avoid overwriting your current data, only “Merge” is available.')}</div></div>` : ''}
       <p class="small ink2">${esc(file.name)} · ${kb(file.size)}${info.exportedAt ? html` · ${new Date(info.exportedAt).toLocaleString()}` : ''}${info.appVersion ? html` · Verbum ${info.appVersion}` : ''}</p>
       <table class="shortcut-table"><tbody>${Object.entries(info.counts).map(([k, n]) => html`<tr><td>${nameOf(k)}</td><td class="mono">${n}${info.bad[k] ? html` <span class="badge warn">${info.bad[k]} ${L('geçersiz, atlanacak', 'invalid, skipped')}</span>` : ''}</td></tr>`)}</tbody></table>
       ${info.problems.length ? html`<p class="small muted">${L('Tanınmayan bölümler atlanacak: ', 'Unrecognised sections will be skipped: ')}${info.problems.join(', ')}</p>` : ''}
       <div class="stack" style="margin:12px 0">
         <label class="check"><input type="radio" name="imode" value="merge" checked> <span><b>${L('Birleştir', 'Merge')}</b> — ${L('mevcut verine eklenir; bir kartın daha yeni tekrar edilmiş kopyası korunur.', 'added to your data; a card’s more recently reviewed copy is kept.')}</span></label>
-        <label class="check"><input type="radio" name="imode" value="replace"> <span><b>${L('Değiştir', 'Replace')}</b> — ${L('dosyadaki bölümler mevcut olanların yerine geçer. Önce mevcut verinin otomatik yedeği alınır.', 'sections in the file replace your current ones. Your current data is backed up automatically first.')}</span></label>
+        <label class="check"><input type="radio" name="imode" value="replace" ${damaged ? 'disabled' : ''}> <span><b>${L('Değiştir', 'Replace')}</b> — ${L('dosyadaki bölümler mevcut olanların yerine geçer. Önce mevcut verinin otomatik yedeği alınır.', 'sections in the file replace your current ones. Your current data is backed up automatically first.')}</span></label>
       </div>
       <div class="row" style="justify-content:flex-end"><button class="btn" data-close>${L('Vazgeç', 'Cancel')}</button><button class="btn primary" id="doImp">${L('Geri yükle', 'Restore')}</button></div>`;
     const dlg = modal(String(body), { label: L('Yedeği geri yükle', 'Restore backup'), onClose: () => resolve(false) });

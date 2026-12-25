@@ -2,7 +2,7 @@ import { kvGet, kvSet } from './db.js';
 
 // Global app state + bilingual text helper + settings with versioned migration.
 // L('Türkçe', 'English') returns the string for the active interface language.
-export const APP_VERSION = '0.5.6';
+export const APP_VERSION = '0.6.0';
 
 export const HOME_SECTIONS = ['continue', 'word', 'etymology', 'rhetoric', 'challenge', 'review', 'progress', 'masterclass'];
 
@@ -28,7 +28,8 @@ const DEFAULTS = {
   academy: 'tr',
   mnemo: { auto: true },
   backupReminder: true,       // weekly reminder to export a backup (Settings → Data & backups)
-  aiStrip: { collapsed: false },  // inline AI actions under each page header        // write a keyword mnemonic for every new word card (only when AI is configured)              // current study academy (tr | en | fr | it | es | ota | poly | pro); never changes `lang`
+  aiStrip: { collapsed: false, full: false },
+  practice: { autoAdvance: false }, // move on by itself after a correct answer  // inline AI actions under each page header        // write a keyword mnemonic for every new word card (only when AI is configured)              // current study academy (tr | en | fr | it | es | ota | poly | pro); never changes `lang`
   recents: [],
   home: { order: HOME_SECTIONS.slice(), hidden: [], pinned: [] },
   shortcuts: { next: 'n', repeat: 'r', help: '?' },

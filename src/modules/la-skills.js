@@ -258,31 +258,137 @@ export async function reading(el, params, { lang, P, prof }) {
   }
   let mode = sessionStorage.getItem('vread') || 'bi'; // bi | hide | immersion
   laCtx({ text: `${r.t} (${r.lvl})\n` + r.paras.map(([a]) => a).join('\n'), title: r.t });
+  let pl = null, cur = -1, follow = false;
   const draw = () => {
     stopAll();
     el.innerHTML = String(html`<a class="btn ghost sm" href="#/la/${lang}/reading">${icon('back')}${L('Okuma', 'Reading')}</a>
       <div class="row between" style="align-items:center;flex-wrap:wrap;gap:8px"><h2 lang="${lang}">${r.t} <span class="muted small">${r.lvl}</span></h2>
-        <div class="seg">${[['bi', L('İki dilli', 'Bilingual')], ['hide', L('Çeviriyi gizle', 'Hide translation')], ['immersion', L('Tam dalış', 'Immersion')]].map(([m, t]) => html`<button data-m="${m}" class="${mode === m ? 'on' : ''}" aria-pressed="${mode === m}">${t}</button>`)}</div></div>
-      <div id="pl" style="margin:10px 0"></div>
-      <div class="la-reader">${r.paras.map(([a, b], k) => html`<div class="la-para"><p lang="${lang}" class="serif">${a.split(/(\s+)/).map((w) => (/\p{L}/u.test(w) ? html`<span class="tw" tabindex="0" role="button">${w}</span>` : w))}</p>${mode === 'bi' ? html`<p class="small muted">${b}</p>` : mode === 'hide' ? html`<details><summary class="tiny">${L('Çeviriyi göster', 'Show translation')}</summary><p class="small muted">${b}</p></details>` : ''}</div>`)}</div>
-      <div id="wpop" class="card la-pop" hidden></div>
+        <div class="seg" role="radiogroup" aria-label="${L('Çeviri gösterimi', 'Translation display')}">${[['bi', L('İki dilli', 'Bilingual'), L('Her cümlenin altında çevirisi', 'Translation under every sentence')], ['hide', L('Gizli çeviri', 'Hidden translation'), L('Yalnız açtığın cümlenin çevirisi', 'Only the sentence you open')], ['immersion', L('Tam dalış', 'Immersion'), L('Çeviri yok', 'No translation')]].map(([m, t, d]) => html`<button data-m="${m}" class="${mode === m ? 'on' : ''}" role="radio" aria-checked="${mode === m}" title="${d}">${t}</button>`)}</div></div>
+      <div id="pl" class="rd-player"></div>
+      <div class="la-reader" id="reader">${r.paras.map(([a, b], k) => html`<div class="la-para" id="para${k}" data-k="${k}"><p lang="${lang}" class="serif">${a.split(/(\s+)/).map((w) => (/\p{L}/u.test(w) ? html`<span class="tw" tabindex="0" role="button">${w}</span>` : w))}</p>${mode === 'bi' ? html`<p class="small muted rd-tr">${b}</p>` : mode === 'hide' ? html`<button class="linkish tiny rd-show" data-tr="${k}" aria-expanded="false">${L('Bu cümlenin çevirisi', 'Translate this sentence')}</button><p class="small muted rd-tr" hidden>${b}</p>` : ''}<div class="rd-panel" id="rp${k}" hidden></div></div>`)}</div>
+      <button class="btn sm rd-back" id="rdBack" hidden>${icon('up')}${L('Okunan satıra dön', 'Back to the line being read')}</button>
+      <p class="tiny muted" style="max-width:760px">${L('Bir kelimeye dokun ya da bir ifade seç: Kopyala, Açıkla, Çevir, Dinle, Karta ekle, Sor. Seçmek hiçbir yere bağlanmaz; yalnızca bastığın düğme çalışır.', 'Tap a word or select a phrase: Copy, Explain, Translate, Listen, Add card, Ask. Selecting connects nowhere; only the button you press does.')}</p>
       <h3>${L('Anlama soruları', 'Comprehension')}</h3><div id="qs"></div>`);
-    player($('#pl', el), r.paras.map(([text, tr]) => ({ text, tr })), lang, { region: prof.region, title: r.t, showTr: false });
+    // The text is shown once (in the reader); the player only plays it and highlights the current line.
+    pl = player($('#pl', el), r.paras.map(([text, tr]) => ({ text, tr })), lang, { region: prof.region, title: r.t, external: true, onSeg: (k, playing) => mark(k, playing) });
     $$('[data-m]', el).forEach((b) => (b.onclick = () => { mode = b.dataset.m; try { sessionStorage.setItem('vread', mode); } catch {} draw(); }));
-    const pop = $('#wpop', el);
-    const showWord = async (w) => {
-      const word = w.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '').replace(/^(l|d|j|qu|n|s|c|m|t)'/i, '');
-      if (!word) return;
-      const local = P.vocab.find((v) => v.l.toLocaleLowerCase(lang) === word.toLocaleLowerCase(lang));
-      pop.hidden = false;
-      pop.innerHTML = String(html`<div class="row between"><b lang="${lang}">${word}</b><button class="icon-btn sm" id="pc" aria-label="${L('Kapat', 'Close')}">${icon('x')}</button></div>${local ? html`<p class="small">${local.tr} ${provenance('editorial')}</p>` : html`<div id="pd">${spinner()}</div>`}<div class="row" style="gap:6px"><button class="btn sm" id="ps">${icon('speaker')}</button><a class="btn sm" href="#/la/${lang}/dict/${encodeURIComponent(word.toLocaleLowerCase(lang))}">${L('Sözlükte aç', 'Open in dictionary')}</a></div>`);
-      $('#pc', pop).onclick = () => (pop.hidden = true);
-      $('#ps', pop).onclick = () => sayOnce(word, lang, { region: prof.region });
-      if (!local) { const e = await lookup(word.toLocaleLowerCase(lang), lang).catch(() => null); const s = summarize(e); const pd = $('#pd', pop); if (pd) pd.innerHTML = s?.defs?.length ? String(html`<p class="small">${s.defs[0].def}</p><span class="tiny muted">Wiktionary</span>`) : String(html`<p class="small muted">${L('Tanım bulunamadı (çekimli biçim olabilir).', 'No definition found (may be an inflected form).')}</p>`); }
-    };
-    $$('.tw', el).forEach((s) => { s.onclick = () => showWord(s.textContent); s.onkeydown = (e) => { if (e.key === 'Enter') showWord(s.textContent); }; });
+    $$('[data-tr]', el).forEach((b) => (b.onclick = () => { const p = b.nextElementSibling; p.hidden = !p.hidden; b.setAttribute('aria-expanded', String(!p.hidden)); }));
+    // Tapping a word selects it (the selection toolbar then offers the actions); no lookup happens yet.
+    $('#reader', el).addEventListener('click', (e) => {
+      const w = e.target.closest('.tw'); if (!w) return;
+      const s = getSelection(); if (s && String(s).trim().length > 1 && !s.isCollapsed) return; // keep a phrase selection
+      const rg = document.createRange(); const tn = w.firstChild; const txt = tn.textContent; const a = txt.search(/\p{L}/u), z = txt.length - txt.split('').reverse().join('').search(/\p{L}/u);
+      rg.setStart(tn, Math.max(0, a)); rg.setEnd(tn, z); s.removeAllRanges(); s.addRange(rg);
+      import('../ai/assist.js').then((m) => m.refreshSelection());
+    });
+    $('#reader', el).addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.closest('.tw')) { e.preventDefault(); e.target.click(); } });
+    $('#rdBack', el).onclick = () => { $('#para' + cur, el)?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
     import('./la.js').then(({ quiz }) => quiz($('#qs', el), r.qs, lang, { cat: 'vocab', item: 'read:' + r.id }));
   };
+  // Highlight the line being read; never scroll the page under the reader. If the line is out of view,
+  // offer “Okunan satıra dön”.
+  const inView = (n) => { const b = n.getBoundingClientRect(); return b.bottom > 60 && b.top < innerHeight - 80; };
+  const mark = (k, playing) => {
+    cur = k;
+    $$('.la-para', el).forEach((n) => n.classList.toggle('reading', playing && Number(n.dataset.k) === k));
+    const n = $('#para' + k, el); const btn = $('#rdBack', el);
+    if (btn) btn.hidden = !playing || !n || inView(n);
+  };
+  const onScroll = () => { const n = $('#para' + cur, el), btn = $('#rdBack', el); if (btn && n && !btn.dataset.off) btn.hidden = !n.classList.contains('reading') || inView(n); };
+  addEventListener('scroll', onScroll, { passive: true });
+  // Selection actions, handled here in context (no remote call unless the learner asks for one).
+  const paraOf = (range) => { const n = range?.startContainer; const e = n && (n.nodeType === 1 ? n : n.parentElement); return e?.closest?.('.la-para'); };
+  const clean = (t) => String(t).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').replace(/\s+/g, ' ').trim();
+  const nkey = (t) => clean(t).normalize('NFC').toLocaleLowerCase(lang);
+  const meaningOf = (phrase) => {
+    const k = nkey(phrase);
+    const v = P.vocab.find((x) => nkey(x.l) === k || nkey(x.f) === k); if (v) return { text: v.tr, src: L('Akademi kelime listesi', 'Academy word list') };
+    const id = (P.idioms || []).find((x) => nkey(x[0]) === k); if (id) return { text: id[1], src: L('Deyimler ve Kalıplar', 'Idioms & Expressions') };
+    for (const q of r.qs) { const m = q.q.match(/["“](.+?)["”]/); if (m && nkey(m[1]) === k && q.a) return { text: q.a, src: L('Bu metnin anlama sorusu (editoryal)', 'This text’s comprehension question (editorial)') }; }
+    return null;
+  };
+  const cardsFor = async (phrase) => { const k = nkey(phrase); return (await db.all('cards')).filter((c) => c.lang === lang && (c.extra?.phrase === k || nkey(c.front) === k)); };
+  const DIR = { rec: L('tanıma: ifade → anlam', 'recognition: phrase → meaning'), prod: L('üretim: anlam → ifade', 'production: meaning → phrase') };
+  const openPanel = async (act, text, range) => {
+    const para = paraOf(range); if (!para) return false;
+    const k = Number(para.dataset.k), [sent, tr] = r.paras[k], phrase = clean(text);
+    if (!phrase) return false;
+    $$('.rd-panel', el).forEach((x) => { x.hidden = true; x.innerHTML = ''; });
+    const box = $('#rp' + k, el); box.hidden = false;
+    const m = meaningOf(phrase), existing = await cardsFor(phrase), ready = await aiReady();
+    laCtx({ text: sent, passage: phrase, word: phrase.includes(' ') ? undefined : phrase, title: r.t });
+    const bold = (t) => { const i = t.toLocaleLowerCase(lang).indexOf(phrase.toLocaleLowerCase(lang)); return i < 0 ? t : html`${t.slice(0, i)}<mark>${t.slice(i, i + phrase.length)}</mark>${t.slice(i + phrase.length)}`; };
+    const head = html`<div class="row between" style="align-items:center;gap:8px"><b lang="${lang}" class="rd-phrase">${phrase}</b><span class="row" style="gap:4px"><button class="icon-btn sm" data-p="say" aria-label="${L('Dinle', 'Listen')}">${icon('speaker')}</button><button class="icon-btn sm" data-p="close" aria-label="${L('Kapat', 'Close')}">${icon('x')}</button></span></div>`;
+    const ctxHtml = html`<div class="rd-ctx"><div class="eyebrow">${L('Bağlamda', 'In context')}</div><p lang="${lang}" class="serif small">${bold(sent)}</p><p class="small muted">${tr}</p></div>`;
+    const meaning = m ? html`<p class="small"><b>${L('Anlamı', 'Meaning')}:</b> ${m.text} <span class="tiny muted">· ${m.src}</span></p>` : html`<p class="small muted">${L('Yerel listelerde bu ifade için ayrı bir anlam kaydı yok; yukarıdaki cümle çevirisi bağlamı veriyor.', 'No separate local entry for this phrase; the sentence translation above gives the context.')}</p>`;
+    const existingHtml = existing.length ? html`<div class="notice ok small" style="margin:8px 0">${icon('ok')}<div class="grow">${L('Bu ifade için kartın var', 'You already have a card for this phrase')}: ${existing.map((c) => html`<a class="chip" href="#/review/card/${c.id}">${icon('layers')}${L('Kartı aç', 'Open card')} · ${c.back.split('\n')[0].slice(0, 40)}${c.extra?.dir ? ' · ' + (c.extra.dir === 'prod' ? L('üretim', 'production') : L('tanıma', 'recognition')) : ''}</a>`)}</div></div>` : '';
+    let body;
+    if (act === 'card') body = html`${ctxHtml}${existingHtml}<form class="stack" id="rdCard" style="gap:8px;margin-top:8px"><label class="field"><span>${L('Ön yüz', 'Front')}</span><input class="input" id="rcF" lang="${lang}" value="${phrase}"></label>
+        <label class="field"><span>${L('Anlam (bu bağlamdaki)', 'Meaning (in this context)')}</span><input class="input" id="rcB" value="${m ? m.text : ''}" placeholder="${L('Bu cümledeki anlamını yaz', 'Write what it means in this sentence')}"></label>
+        <div class="seg" role="radiogroup" aria-label="${L('Yön', 'Direction')}"><button type="button" data-dir="rec" class="on" role="radio" aria-checked="true">${DIR.rec}</button><button type="button" data-dir="prod" role="radio" aria-checked="false">${DIR.prod}</button></div>
+        <p class="tiny muted">${L('Örnek cümle ve çevirisi karta eklenir. Anlamı ya da yönü farklı kartlar birleştirilmez.', 'The example sentence and its translation are added. Cards with a different meaning or direction are never merged.')}</p>
+        <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary sm">${icon('plus')}${existing.length ? L('Farklı anlam/yönle ekle', 'Add with another meaning/direction') : L('Karta ekle', 'Add card')}</button><button type="button" class="btn ghost sm" data-p="close">${L('Vazgeç', 'Cancel')}</button></div></form>`;
+    else body = html`${ctxHtml}${meaning}${existingHtml}<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${existing.length ? '' : html`<button class="btn sm" data-p="card">${icon('plus')}${L('Karta ekle', 'Add card')}</button>`}
+        ${phrase.includes(' ') ? '' : html`${m ? '' : html`<button class="btn sm" data-p="wikt">${icon('book')}${L('Tanımı getir (Wiktionary)', 'Fetch the definition (Wiktionary)')}</button>`}<a class="btn ghost sm" href="#/la/${lang}/dict/${encodeURIComponent(phrase.toLocaleLowerCase(lang))}">${icon('book')}${L('Sözlükte aç', 'Open in dictionary')}</a>`}
+        ${ready ? html`<button class="btn ghost sm" data-p="ai">${icon('spark')}${act === 'translate' ? L('AI ile çevir', 'Translate with AI') : L('AI ile açıkla', 'Explain with AI')}</button>` : ''}</div>`;
+    box.innerHTML = String(html`${head}${body}<div id="rdAfter${k}"></div>`);
+    const after = (card, dup) => {
+      $('#rdAfter' + k, box).innerHTML = String(html`<div class="notice ${dup ? 'info' : 'ok'} small" style="margin-top:8px">${icon(dup ? 'info' : 'ok')}<div class="grow">${dup ? L('Bu kart zaten var.', 'This card already exists.') : L('Kart eklendi.', 'Card added.')} <a href="#/review/card/${card.id}">${L('Kartı aç', 'Open card')}</a></div></div>
+        <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn sm" data-p="line">${icon('up')}${L('Satıra dön', 'Back to the line')}</button><button class="btn sm primary" data-p="own">${icon('edit')}${L('Kendi cümlende kullan', 'Use it in your own sentence')}</button></div><div id="rdOwn${k}"></div>`);
+    };
+    box.onclick = async (e) => {
+      const b = e.target.closest('[data-p],[data-dir]'); if (!b) return;
+      if (b.dataset.dir) { $$('[data-dir]', box).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', String(x === b)); }); return; }
+      const a = b.dataset.p;
+      if (a === 'close') { box.hidden = true; box.innerHTML = ''; return; }
+      if (a === 'say') return sayOnce(phrase, lang, { region: prof.region });
+      if (a === 'wikt') {
+        b.disabled = true; const host = document.createElement('div'); host.className = 'small'; host.innerHTML = String(spinner()); b.after(host);
+        const word = phrase.replace(/^(l|d|j|qu|n|s|c|m|t)['’]/i, '').toLocaleLowerCase(lang);
+        const e = await lookup(word, lang).catch(() => null); const sm = summarize(e);
+        host.innerHTML = sm?.defs?.length ? String(html`<p class="small" style="margin:6px 0">${sm.defs[0].def} <span class="tiny muted">· Wiktionary${e.fromCache ? ' · ' + L('cihazdaki kayıt', 'saved copy') : ''}</span></p>`) : String(html`<p class="small muted">${e?.networkFail || e?.offline ? L('Wiktionary’ye ulaşılamadı.', 'Could not reach Wiktionary.') : L('Tanım bulunamadı (çekimli biçim olabilir).', 'No definition found (may be an inflected form).')}</p>`);
+        return;
+      }
+      if (a === 'card') return openPanel('card', text, range);
+      if (a === 'line') { para.scrollIntoView({ block: 'center' }); para.classList.add('flash-line'); setTimeout(() => para.classList.remove('flash-line'), 1400); return; }
+      if (a === 'ai') { globalThis.verbumAsk?.(act === 'translate' ? `Translate "${phrase}" as used in this sentence into Turkish and say whether it is literal or idiomatic: ${sent}` : `Explain "${phrase}" as used in this sentence (meaning here, register, one more natural example): ${sent}`, { mode: 'tutor' }); return; }
+      if (a === 'own') {
+        const host = $('#rdOwn' + k, box);
+        host.innerHTML = String(html`<div class="stack" style="gap:6px;margin-top:8px"><label class="field"><span>${L('“' + phrase + '” ile kendi cümleni yaz', 'Write your own sentence with “' + phrase + '”')}</span><textarea class="input" id="rdOwnT" rows="2" lang="${lang}"></textarea></label><div class="row" style="gap:6px"><button class="btn primary sm" id="rdOwnS">${L('Kaydet', 'Save')}</button>${ready ? html`<button class="btn ghost sm" id="rdOwnA">${icon('spark')}${L('AI kontrol etsin', 'Let the AI check')}</button>` : ''}</div><div id="rdOwnFb" class="small"></div></div>`);
+        $('#rdOwnT', host).focus();
+        $('#rdOwnS', host).onclick = async () => {
+          const t = $('#rdOwnT', host).value.trim(); if (!t) return;
+          const used = t.toLocaleLowerCase(lang).includes(phrase.toLocaleLowerCase(lang));
+          await db.put('sessions', { id: uid('prod'), kind: 'production', lang, phrase, source: 'reading:' + r.id, text: t, at: new Date().toISOString() });
+          $('#rdOwnFb', host).innerHTML = String(html`<span class="${used ? 'ok-t' : 'warn-t'}">${icon(used ? 'ok' : 'warn')} ${used ? L('Kaydedildi. İfadeyi kullandın.', 'Saved. You used the phrase.') : L('Kaydedildi; ama cümlede “' + phrase + '” geçmiyor.', 'Saved — but “' + phrase + '” does not appear in it.')}</span>`);
+        };
+        $('#rdOwnA', host)?.addEventListener('click', () => { const t = $('#rdOwnT', host).value.trim(); if (t) globalThis.verbumAsk?.(`Check my sentence using "${phrase}" (${langEn(lang)}). Is the phrase used correctly and naturally? Give the corrected sentence if needed and one-sentence reason. My sentence: ${t}`, { mode: 'tutor' }); });
+        return;
+      }
+    };
+    const f = $('#rdCard', box);
+    if (f) f.onsubmit = async (e) => {
+      e.preventDefault();
+      const front = $('#rcF', box).value.trim(), back = $('#rcB', box).value.trim(), dir = $('[data-dir].on', box)?.dataset.dir || 'rec';
+      if (!front || !back) { (front ? $('#rcB', box) : $('#rcF', box)).focus(); toast(L('Ön yüz ve anlam gerekli.', 'Front and meaning are required.'), 'warn'); return; }
+      // Card identity = language + item + meaning + direction.
+      const ref = `la:${lang}:ph:${nkey(front)}#${nkey(back).slice(0, 60)}>${dir}`;
+      const before = (await db.all('cards')).find((c) => c.ref === ref);
+      const card = await toDeck({ lang, sub: 'expr', kind: 'sentence', front: dir === 'prod' ? back : front, back: dir === 'prod' ? front : back, ref, extra: { phrase: nkey(front), dir, example: sent, exTr: tr, src: m ? 'editorial' : 'user', source: 'reading:' + r.id } , quiet: true });
+      after(card, !!before);
+    };
+    if (act === 'card') $('#rcB', box)[m ? 'select' : 'focus']();
+    box.scrollIntoView({ block: 'nearest' });
+    return true;
+  };
+  const onSel = (e) => {
+    if (!el.isConnected) { document.removeEventListener('verbum:sel-action', onSel); removeEventListener('scroll', onScroll); return; }
+    const { act, text, range } = e.detail;
+    if (!['explain', 'translate', 'card'].includes(act) || !paraOf(range) || !el.contains(paraOf(range))) return;
+    e.preventDefault(); openPanel(act, text, range);
+  };
+  document.addEventListener('verbum:sel-action', onSel);
+  addEventListener('hashchange', () => { document.removeEventListener('verbum:sel-action', onSel); removeEventListener('scroll', onScroll); }, { once: true });
   draw();
 }
 export { norm };

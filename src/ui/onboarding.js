@@ -24,7 +24,12 @@ export function startOnboarding() {
     const head = html`<div class="steps">${[0, 1, 2, 3, 4].map((i) => html`<i class="${i <= step ? 'on' : ''}"></i>`)}</div>`;
     const skip = html`<button class="btn ghost" data-skip>${L('Şimdilik atla', 'Skip for now')}</button>`;
     let body;
+    // A first-time learner can start a lesson at once; connecting AI is optional and can wait.
     if (step === 0) body = html`<div class="eyebrow">${L('Hoş geldin', 'Welcome')}</div><h2 style="margin:6px 0 8px">VERBUM</h2>
+      <div class="ob-start"><div class="field-label">${L('Hemen başla: hangi dili çalışacaksın?', 'Start now: which language will you study?')}</div>
+        <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${[['fr', 'Fransızca', 'French'], ['it', 'İtalyanca', 'Italian'], ['es', 'İspanyolca', 'Spanish'], ['en', 'İngilizce', 'English'], ['tr', 'Türkçe', 'Turkish']].map(([id, tr, en]) => html`<button class="btn" data-start="${id}">${L(tr, en)}</button>`)}</div>
+        <p class="tiny muted" style="margin-top:6px">${L('Dersler, kartlar, sözlük ve testler yapay zekâ olmadan çalışır. Yapay zekâyı sonra da bağlayabilirsin.', 'Lessons, cards, the dictionary and tests work without AI. You can connect AI later.')}</p></div>
+      <hr style="margin:14px 0;border:0;border-top:1px solid var(--line)"><div class="field-label">${L('Ya da yapay zekâyı şimdi bağla (isteğe bağlı)', 'Or connect AI now (optional)')}</div>
       <p class="ink2">${L('Kelime, köken, retorik ve iletişim akademin hazır. Yapay zekâ özellikleri (Mentor, stüdyo, senaryolar) için kendi API anahtarını bağlayabilirsin — sözlük, kartlar, kitaplar ve testler yapay zekâ olmadan da çalışır.', 'Your vocabulary, etymology, rhetoric and communication academy is ready. For AI features (Mentor, studio, scenarios) connect your own API key — the dictionary, cards, books and tests work without AI too.')}</p>
       <div class="field-label" style="margin-top:16px">${L('Sağlayıcı', 'Provider')}</div>
       <div class="stack">${Object.entries(PROVIDERS).filter(([id]) => id !== 'compatible').map(([id, v]) => html`<label class="model-opt ${id === provider ? 'on' : ''}"><input type="radio" name="op" value="${id}" ${id === provider ? 'checked' : ''}><strong>${v.name}</strong><span class="tiny muted">${id === 'anthropic' ? L('önerilen', 'recommended') : ''}</span></label>`)}</div>
@@ -47,6 +52,13 @@ export function startOnboarding() {
       <div class="row" style="justify-content:flex-end;margin-top:18px"><button class="btn primary" data-done>${L('Başla', 'Start')}</button></div>`;
     box.innerHTML = String(html`${head}${body}`);
 
+    box.querySelectorAll('[data-start]').forEach((b) => (b.onclick = async () => {
+      const id = b.dataset.start;
+      await setSetting('academy', id, { silent: true });
+      document.dispatchEvent(new CustomEvent('verbum:academy', { detail: { id } }));
+      await finish('');
+      location.hash = id === 'tr' ? '#/academy' : `#/la/${id}/home`;
+    }));
     box.querySelectorAll('[data-skip]').forEach((b) => (b.onclick = () => finish(L('Yapay zekâyı istediğin zaman Yapay Zekâ Ayarları’ndan bağlayabilirsin.', 'You can connect AI any time in AI Settings.'))));
     box.querySelector('[data-prev]') && (box.querySelector('[data-prev]').onclick = () => { step--; result = null; draw(); });
     box.querySelectorAll('[name="op"]').forEach((r) => (r.onchange = () => { provider = r.value; draw(); }));

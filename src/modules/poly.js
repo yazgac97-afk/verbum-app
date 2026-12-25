@@ -56,14 +56,22 @@ async function home(el) {
 
 async function compare(el, params, P) {
   let q = params[0] || '';
+  // Phones show two languages first (Türkçe + one chosen language); wider screens show all five. Headers stay put.
+  const NAMES = ['Türkçe', 'English', 'Français', 'Italiano', 'Español'];
+  let pair = Number(sessionStorage.getItem('vpolyPair') || 1), all = !matchMedia('(max-width: 599px)').matches || sessionStorage.getItem('vpolyAll') === '1';
   const draw = () => {
     const list = P.concepts.filter((c) => !q || c.slice(0, 5).join(' ').toLocaleLowerCase('tr').includes(q.toLocaleLowerCase('tr')));
     pctx({ text: list.slice(0, 40).map((c) => `${c[0]}: EN ${c[1]} | FR ${c[2]} | IT ${c[3]} | ES ${c[4]} — ${c[5]}`).join('\n') });
-    $('#ct', el).innerHTML = String(html`<table class="md-table"><thead><tr><th>Türkçe</th><th>English</th><th>Français</th><th>Italiano</th><th>Español</th></tr></thead><tbody>${list.map((c, k) => html`<tr><td><b>${c[0]}</b></td>${[1, 2, 3, 4].map((i) => html`<td><button class="linkish" data-say="${P.concepts.indexOf(c)}:${i}" lang="${LC[i]}">${c[i]}</button></td>`)}</tr><tr class="sub"><td colspan="5" class="tiny muted">${c[5]}</td></tr>`)}</tbody></table>`);
+    const cols = all ? [1, 2, 3, 4] : [pair];
+    $('#ctl', el).innerHTML = String(html`<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">${all ? '' : html`<div class="seg" role="radiogroup" aria-label="${L('Karşılaştırılan dil', 'Language compared')}">${[1, 2, 3, 4].map((i) => html`<button data-pair="${i}" class="${pair === i ? 'on' : ''}" role="radio" aria-checked="${pair === i}">${['', 'EN', 'FR', 'IT', 'ES'][i]}</button>`)}</div>`}
+      <button class="btn ghost sm" id="allT" aria-pressed="${all}">${all ? L('İki dil göster', 'Show two languages') : L('Tüm diller', 'All languages')}</button><span class="tiny muted">${L(`${list.length} kavram`, `${list.length} concepts`)}</span></div>`);
+    $('#ct', el).innerHTML = String(html`<table class="md-table poly-tbl"><thead><tr><th>Türkçe</th>${cols.map((i) => html`<th>${NAMES[i]}</th>`)}</tr></thead><tbody>${list.map((c) => html`<tr><td><b>${c[0]}</b></td>${cols.map((i) => html`<td><button class="linkish" data-say="${P.concepts.indexOf(c)}:${i}" lang="${LC[i]}">${c[i]}</button></td>`)}</tr><tr class="sub"><td colspan="${cols.length + 1}" class="tiny muted"><span class="badge plain rel-badge">${L('Ortak köken / ses değişimi', 'Common origin / sound change')}</span> ${c[5]}</td></tr>`)}</tbody></table>`);
     $$('[data-say]', el).forEach((b) => (b.onclick = () => { const [r, i] = b.dataset.say.split(':').map(Number); sayOnce(P.concepts[r][i].replace(/\s*\(.*?\)/g, ''), LC[i]); }));
+    $$('[data-pair]', el).forEach((b) => (b.onclick = () => { pair = Number(b.dataset.pair); sessionStorage.setItem('vpolyPair', pair); draw(); }));
+    $('#allT', el).onclick = () => { all = !all; sessionStorage.setItem('vpolyAll', all ? '1' : '0'); draw(); };
   };
   el.innerHTML = String(html`<p class="small muted">${provenance('editorial')} ${L('Her satırın altında kısa köken/ses değişimi notu vardır. Kelimeye dokununca o dilde okunur.', 'Each row has a short origin/sound-change note. Tap a word to hear it in that language.')}</p>
-    <div class="search-field" style="margin:8px 0">${icon('search')}<input class="input" id="cq" value="${q}" aria-label="${L('Kavram ara', 'Search concept')}" placeholder="${L('Kavram ara (ör. gece, book)…', 'Search a concept (e.g. night, livre)…')}"></div><div class="md-table-wrap" id="ct"></div>`);
+    <div class="search-field" style="margin:8px 0">${icon('search')}<input class="input" id="cq" value="${q}" aria-label="${L('Kavram ara', 'Search concept')}" placeholder="${L('Kavram ara (ör. gece, book)…', 'Search a concept (e.g. night, livre)…')}"></div><div id="ctl" style="margin-bottom:8px"></div><div class="md-table-wrap poly-wrap" id="ct"></div>`);
   $('#cq', el).oninput = (e) => { q = e.target.value; draw(); };
   draw();
 }
@@ -96,8 +104,19 @@ async function falsefriends(el, params, P) {
   const lf = params[0] || '';
   const list = ff.filter((f) => !lf || f[1] === lf);
   pctx({ text: list.map((f) => `${f[1]} ${f[0]} looks like ${f[2]} but means ${f[3]}${f[4] !== '—' ? '; use ' + f[4] : ''}`).join('\n') });
-  el.innerHTML = String(html`<div class="row between" style="margin-bottom:10px;flex-wrap:wrap;gap:8px"><div class="chips">${['', 'fr', 'it', 'es'].map((l) => html`<a class="chip ${lf === l ? 'on' : ''}" href="#/poly/falsefriends/${l}">${l ? langName(l) : L('Tümü', 'All')}</a>`)}</div><a class="btn sm primary" href="#/poly/falsefriends/quiz">${icon('goal')}${L('Sına', 'Quiz')}</a></div>
-    <div class="card">${list.map((f) => html`<div class="list-row" style="align-items:flex-start"><span class="badge">${f[1].toUpperCase()}</span><div class="grow"><b lang="${f[1]}">${f[0]}</b> <span class="small muted">≠ ${f[2]}</span><div class="small">${f[3]}</div>${f[4] !== '—' ? html`<div class="tiny muted">${L('Doğrusu', 'Use instead')}: ${f[4]}</div>` : ''}${f[5] ? html`<div class="tiny muted">${f[5]}</div>` : ''}</div><button class="icon-btn" data-card="${ff.indexOf(f)}" aria-label="${L('Karta ekle', 'Add card')}">${icon('plus')}</button></div>`)}</div>`);
+  const guessFirst = sessionStorage.getItem('vffShow') !== '1';
+  const trap = (f) => (String(f[4]).match(/\(([^)]+)\)/) || [])[1];
+  el.innerHTML = String(html`<div class="row between" style="margin-bottom:10px;flex-wrap:wrap;gap:8px"><div class="chips">${['', 'fr', 'it', 'es'].map((l) => html`<a class="chip ${lf === l ? 'on' : ''}" href="#/poly/falsefriends/${l}">${l ? langName(l) : L('Tümü', 'All')}</a>`)}</div><div class="row" style="gap:6px"><button class="btn sm ghost" id="ffMode">${guessFirst ? L('Anlamları hep göster', 'Always show meanings') : L('Önce anlamı seç', 'Choose the meaning first')}</button><a class="btn sm primary" href="#/poly/falsefriends/quiz">${icon('goal')}${L('Sına', 'Quiz')}</a></div></div>
+    <p class="tiny muted"><span class="badge plain rel-badge">${L('Biçim/ses benzerliği · anlam farklı', 'Form/sound similarity · different meaning')}</span> ${L('Yalancı eşler birbirine benzer ama aynı anlama gelmez. Ortak köken ayrı bir bilgidir; hafıza ipuçları dilbilimsel köken iddia etmez.', 'False friends look alike but do not mean the same. Common origin is separate information; memory hints make no linguistic claim.')}</p>
+    <div class="card">${list.map((f) => html`<div class="list-row ff-row" style="align-items:flex-start"><span class="badge">${f[1].toUpperCase()}</span><div class="grow"><b lang="${f[1]}">${f[0]}</b> <span class="small muted">≠ ${f[2]}</span>${guessFirst && trap(f) ? html`<div class="ff-guess" data-ff="${ff.indexOf(f)}"><span class="tiny muted">${L('Ne demek?', 'What does it mean?')}</span> ${shuffle([f[3], trap(f)]).map((o) => html`<button class="chip sm" data-g="${o}">${o}</button>`)}</div><div class="ff-ans" hidden>` : html`<div>`}<div class="small">${f[3]}</div>${f[4] !== '—' ? html`<div class="tiny muted">${L('Doğrusu', 'Use instead')}: ${f[4]}</div>` : ''}${f[5] ? html`<div class="tiny muted">${f[5]}</div>` : ''}</div></div><button class="icon-btn" data-card="${ff.indexOf(f)}" aria-label="${L('Karta ekle', 'Add card')}">${icon('plus')}</button></div>`)}</div>`);
+  $('#ffMode', el).onclick = () => { sessionStorage.setItem('vffShow', guessFirst ? '1' : '0'); falsefriends(el, params, P); };
+  $$('.ff-guess', el).forEach((g) => g.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-g]'); if (!b) return; const f = ff[g.dataset.ff], ok = b.dataset.g === f[3];
+    $$('[data-g]', g).forEach((x) => { x.disabled = true; x.classList.add(x.dataset.g === f[3] ? 'on' : x === b ? 'bad' : 'dim'); });
+    g.insertAdjacentHTML('beforeend', String(html` <span class="tiny ${ok ? 'ok-t' : 'warn-t'}">${ok ? L('Doğru', 'Right') : L('Tuzak: benzediği kelimenin anlamı', 'Trap: the look-alike’s meaning')}</span>`));
+    if (!ok) recordMistake(f[1], 'falsefriend', f[0], b.dataset.g);
+    g.nextElementSibling.hidden = false;
+  }));
   $$('[data-card]', el).forEach((b) => (b.onclick = () => { const f = ff[b.dataset.card]; toDeck({ lang: f[1], sub: 'vocab', front: `${f[0]} (≠ ${f[2]})`, back: `${f[3]}${f[4] !== '—' ? '\n→ ' + f[4] : ''}`, ref: `poly:ff:${f[1]}:${f[0]}` }); }));
 }
 

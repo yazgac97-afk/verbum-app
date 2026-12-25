@@ -38,6 +38,7 @@ JS = r"""() => {
 }"""
 summary = {}
 with sync_playwright() as p:
+    install('/home/claude/verbum-app/dist/index.html')
     ctx = p.chromium.launch_persistent_context('/tmp/vprof-ai', viewport={'width': 412, 'height': 915}, device_scale_factor=2, is_mobile=True, has_touch=True, executable_path='/usr/bin/google-chrome', args=['--no-sandbox']); wire(ctx)
     pg = ctx.new_page(); pg.goto(URL); pg.wait_for_timeout(1200)
     for (w, h) in SIZES:

@@ -1,4 +1,4 @@
-import { html, $ } from '../core/util.js';
+import { html, $, $$ } from '../core/util.js';
 import { L, state, setSetting, setContext, THEMES, ACCENTS, toast } from '../core/state.js';
 import { icon } from '../ui/components.js';
 
@@ -53,6 +53,10 @@ export async function render(el) {
             <button class="icon-btn" id="fsUp" aria-label="${L('Büyüt', 'Larger')}" ${s.fontScale >= 1.25 ? 'disabled' : ''}>${icon('plus')}</button><span class="small mono" id="fsVal" style="min-width:40px">${Math.round(s.fontScale * 100)}%</span></div>`)}
         ${row(L('Arayüz yoğunluğu', 'Interface density'), L('Kart iç boşluğu, kontrol yüksekliği ve satır aralığı.', 'Card padding, control height and spacing.'),
           seg('density', s.density, [['dense', L('Çok sık', 'Dense')], ['compact', L('Sıkı', 'Compact')], ['comfortable', L('Rahat', 'Comfortable')], ['spacious', L('Geniş', 'Spacious')]]))}
+        ${row(L('Doğru cevaptan sonra otomatik geç', 'Auto-advance after a correct answer'), L('Ders alıştırmalarında doğru cevaptan 1,4 sn sonra sıradaki soruya geçer. Yanlışta her zaman bekler.', 'In lesson exercises, moves to the next question 1.4 s after a right answer. Always waits after a wrong one.'),
+          html`<label class="switch"><input type="checkbox" id="autoAdv" ${s.practice?.autoAdvance ? 'checked' : ''}><i></i></label>`)}
+        ${row(L('AI şeridi', 'AI strip'), L('Kompakt: ekrana en uygun bir-iki eylem, “Sor” ve “Tümü”. Tam: bütün hazır eylemler ve soru kutusu her ekranda açık.', 'Compact: the one or two most relevant actions, “Ask” and “All”. Full: every ready action and the question box on every screen.'),
+          html`<div class="seg" role="radiogroup" aria-label="${L('AI şeridi', 'AI strip')}"><button data-strip="0" class="${s.aiStrip?.full ? '' : 'on'}" role="radio" aria-checked="${!s.aiStrip?.full}">${L('Kompakt', 'Compact')}</button><button data-strip="1" class="${s.aiStrip?.full ? 'on' : ''}" role="radio" aria-checked="${!!s.aiStrip?.full}">${L('Tam', 'Full')}</button></div>`)}
         ${row(L('AI paneli sayfanın yanında', 'AI panel beside the page'), L('Açık katlanabilir telefon ve tablet genişliğinde sabitlenmiş AI paneli dersi kapatmaz; solda ders, sağda panel durur.', 'On unfolded foldables and tablets the docked AI panel does not cover the lesson: lesson on the left, panel on the right.'),
           html`<label class="switch"><input type="checkbox" id="aiSplit" ${s.aiPanel?.split !== false ? 'checked' : ''}><i></i></label>`)}
         ${row(L('Yüksek kontrast', 'High contrast'), L('İkincil metinleri ve çizgileri belirginleştirir.', 'Strengthens secondary text and borders.'),
@@ -99,6 +103,8 @@ export async function render(el) {
     const step = (d) => { const cur = state.settings.fontScale; const i = SIZES.findIndex(([v]) => v >= cur - 0.001); const next = d > 0 ? SIZES.find(([v]) => v > cur + 0.001) : [...SIZES].reverse().find(([v]) => v < cur - 0.001); if (next) setFs(next[0], true); else if (i < 0) setFs(cur, true); };
     $('#fsDown', el).onclick = () => step(-1);
     $('#fsUp', el).onclick = () => step(1);
+    $('#autoAdv', el)?.addEventListener('change', (e) => setSetting('practice.autoAdvance', e.target.checked, { silent: true }));
+    $$('[data-strip]', el).forEach((b) => b.addEventListener('click', async () => { await setSetting('aiStrip.full', b.dataset.strip === '1', { silent: true }); $$('[data-strip]', el).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', String(x === b)); }); }));
     $('#aiSplit', el)?.addEventListener('change', async (e) => { await setSetting('aiPanel.split', e.target.checked, { silent: true }); (await import('../ui/aipanel.js')).syncSplit(); });
     el.querySelectorAll('[data-seg]').forEach((b) => (b.onclick = async () => { await setSetting(b.dataset.seg, b.dataset.v); draw(); }));
     const FMT = { size: (v) => Math.round(v * 16) + 'px', lh: (v) => v.toFixed(2), para: (v) => v.toFixed(1) + 'em', width: (v) => v + 'px' };

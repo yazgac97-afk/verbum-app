@@ -8,6 +8,7 @@ import { askBooks, listBooks } from '../books/library.js';
 import { addCard } from '../srs/srs.js';
 import { saveNote } from '../core/notebook.js';
 import { actionsFor } from '../ai/assist.js';
+import { aiLocked } from '../ai/assist.js';
 import { speakText, stopSpeaking, canSpeak, voiceInputSupport, listenOnce, stopListening } from '../core/speech.js';
 
 // Context-aware AI Mentor panel (spec §9). Dock / float / resize / collapse / focus; bottom sheet on
@@ -58,21 +59,22 @@ export function syncSplit() {
 export function openPanel(prompt, opts = {}) {
   if (!root) return;
   if (opts.mode && MODES.some((m) => m[0] === opts.mode)) { mode = opts.mode; const sel = $('#apMode', root); if (sel) sel.value = mode; }
-  if (opts.voice && LNAME[opts.voice]) { voice = { lang: opts.voice }; drawVoice(); }
+  if (opts.voice && LNAME[opts.voice]) { voice = { lang: opts.voice, state: 'ready' }; drawVoice(); }
   const wasHidden = root.hidden;
   root.hidden = false;
   if (wasHidden && isSheet() && !panelLayer) panelLayer = pushLayer(() => { panelLayer = null; closePanel(true); }, 'ai');
   setSetting('aiPanel.open', true, { silent: true });
-  applyMode(); drawCtx(); syncSplit();
+  applyMode(); drawCtx(); syncSplit(); document.body.classList.add('ai-panel-open');
   if (!prompt) drawBody();
   if (prompt) send(prompt, opts.label); else setTimeout(() => $('#apIn', root)?.focus(), 50);
 }
 export function closePanel(fromHistory) {
-  if (!root) return; root.hidden = true; root.classList.remove('focus'); setSetting('aiPanel.open', false, { silent: true }); syncSplit();
+  if (!root) return; root.hidden = true; root.classList.remove('focus'); setSetting('aiPanel.open', false, { silent: true }); syncSplit(); document.body.classList.remove('ai-panel-open');
   stopSpeaking(); stopListening();
   if (panelLayer && fromHistory !== true) { const l = panelLayer; panelLayer = null; popLayer(l); }
 }
-globalThis.verbumAsk = (prompt, opts) => openPanel(prompt || undefined, opts || {});
+const lockedToast = () => toast(L('Seviye sınavı sürerken yapay zekâ kapalı; sonuç seni ölçsün.', 'AI is off during the placement test so the result measures you.'), 'info', 2400);
+globalThis.verbumAsk = (prompt, opts) => { if (aiLocked()) { lockedToast(); return; } return openPanel(prompt || undefined, opts || {}); };
 
 function applyMode() {
   const m = state.settings.aiPanel.mode;
@@ -87,7 +89,7 @@ const $$h = (s) => Array.from(root.querySelectorAll(s));
 
 function draw() {
   root.innerHTML = String(html`
-    <div class="resize" title="${L('Genişliği ayarla', 'Resize')}"></div>
+    <div class="resize" role="separator" tabindex="0" aria-orientation="vertical" aria-label="${L('Panel genişliği (ok tuşlarıyla ayarla)', 'Panel width (use the arrow keys)')}" aria-valuemin="320" aria-valuemax="720" aria-valuenow="${state.settings.aiPanel.width || 400}" title="${L('Genişliği ayarla — sürükle ya da ←/→', 'Resize — drag or ←/→')}"></div>
     <div class="ai-head" id="apHead">
       <span class="title">${L('AI Mentor', 'AI Mentor')}</span>
       <select class="input" id="apMode" aria-label="${L('Mod', 'Mode')}">${MODES.map((m) => html`<option value="${m[0]}" ${m[0] === mode ? 'selected' : ''}>${L(m[1], m[2])}</option>`)}</select>
@@ -131,6 +133,14 @@ function draw() {
     const mv = (ev) => { root.style.width = Math.min(720, Math.max(320, w0 + (x0 - ev.clientX))) + 'px'; };
     const up = () => { e.target.removeEventListener('pointermove', mv); setSetting('aiPanel.width', root.offsetWidth, { silent: true }); };
     e.target.addEventListener('pointermove', mv); e.target.addEventListener('pointerup', up, { once: true });
+  });
+  // Keyboard resize: ←/→ by 24 px, Home/End to the limits; the width is remembered.
+  $('.resize', root).addEventListener('keydown', (e) => {
+    if (state.settings.aiPanel.mode !== 'dock') return;
+    const w = root.offsetWidth, nw = e.key === 'ArrowLeft' ? w + 24 : e.key === 'ArrowRight' ? w - 24 : e.key === 'Home' ? 720 : e.key === 'End' ? 320 : null;
+    if (nw == null) return; e.preventDefault();
+    const v = Math.min(720, Math.max(320, nw)); root.style.width = v + 'px'; e.currentTarget.setAttribute('aria-valuenow', v);
+    setSetting('aiPanel.width', v, { silent: true }); syncSplit();
   });
   // Drag (float mode)
   $('#apHead', root).addEventListener('pointerdown', (e) => {
@@ -212,7 +222,7 @@ function bubble(role, text, refs) {
   const d = document.createElement('div');
   d.className = 'msg ' + (role === 'user' ? 'user' : 'ai');
   d.innerHTML = role === 'user' ? `<div class="who">${esc(L('Sen', 'You'))}</div>${md(text)}` : `<div class="who">Verbum ${String(srcBadge('AI'))}</div><div class="ai-out">${md(text)}</div>${refs ? `<details class="tiny muted"><summary>${esc(L('Kaynaklar', 'Sources'))}</summary>${refs}</details>` : ''}
-    <div class="msg-actions"><button class="icon-btn sm" data-a="copy" title="${esc(L('Kopyala', 'Copy'))}" aria-label="${esc(L('Kopyala', 'Copy'))}">${String(icon('copy'))}</button><button class="icon-btn sm" data-a="note" title="${esc(L('Deftere kaydet', 'Save to notebook'))}" aria-label="${esc(L('Deftere kaydet', 'Save to notebook'))}">${String(icon('note'))}</button><button class="icon-btn sm" data-a="cards" title="${esc(L('Kart üret', 'Make flashcards'))}" aria-label="${esc(L('Kart üret', 'Make flashcards'))}">${String(icon('layers'))}</button></div>`;
+    <div class="msg-actions"><button class="btn ghost sm" data-a="deep" title="${esc(L('Bu yanıtı ayrıntılandır', 'Expand this answer'))}">${String(icon('layers'))}${esc(L('Derinleştir', 'Go deeper'))}</button><button class="icon-btn sm" data-a="copy" title="${esc(L('Kopyala', 'Copy'))}" aria-label="${esc(L('Kopyala', 'Copy'))}">${String(icon('copy'))}</button><button class="icon-btn sm" data-a="note" title="${esc(L('Deftere kaydet', 'Save to notebook'))}" aria-label="${esc(L('Deftere kaydet', 'Save to notebook'))}">${String(icon('note'))}</button><button class="icon-btn sm" data-a="cards" title="${esc(L('Kart üret', 'Make flashcards'))}" aria-label="${esc(L('Kart üret', 'Make flashcards'))}">${String(icon('layers'))}</button></div>`;
   d.dataset.text = text;
   d.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => msgAction(b.dataset.a, d.dataset.text)));
   body.appendChild(d);
@@ -223,6 +233,7 @@ async function msgAction(a, text) {
   if (a === 'copy') { try { await navigator.clipboard.writeText(text); toast(L('Kopyalandı.', 'Copied.'), 'ok', 1500); } catch { toast(L('Pano erişimi yok.', 'Clipboard not available.'), 'bad'); } }
   if (a === 'note') await saveNote({ text, source: 'AI Mentor' + (state.context?.label ? ' · ' + state.context.label : '') });
   if (a === 'cards') await makeCards(text);
+  if (a === 'deep') send('Go deeper on your previous answer: explain the reasoning, add one or two more examples and the common pitfalls. Keep the same language.', L('Derinleştir', 'Go deeper'));
 }
 export async function makeCards(text) {
   toast(L('Kartlar hazırlanıyor…', 'Preparing flashcards…'), 'info', 1500);
@@ -245,6 +256,7 @@ const persist = () => db.put('sessions', { id: HKEY, kind: 'panel', at: new Date
 async function send(textOverride, display) {
   const inp = $('#apIn', root);
   const v = (textOverride || inp.value).trim(); if (!v || ctl) return;
+  if (aiLocked()) { lockedToast(); return; }
   if (!(await aiReady())) { drawBody(); return; }
   ctl = new AbortController(); $('#apStop', root).hidden = false; $('#apSend', root).hidden = true;
   inp.value = '';
@@ -254,6 +266,7 @@ async function send(textOverride, display) {
   const out = d.querySelector('.ai-out');
   const m = MODES.find((x) => x[0] === mode);
   const ctx = useCtx ? ctxText() : '';
+  const myVoice = voice; if (voice) setVoiceState('thinking');
   try {
     let text, refs = '';
     if (mode === 'scholar') {
@@ -272,7 +285,8 @@ Structure answers with short headings or bullets when useful; be concise (panel 
     out.innerHTML = md(text);
     if (refs) out.insertAdjacentHTML('afterend', `<details class="tiny muted"><summary>${esc(L('Kaynaklar', 'Sources'))}</summary>${refs}</details>`);
     d.dataset.text = text;
-    speakReply(text);
+    // A reply that comes back after the drill was ended or restarted is shown but not spoken into the new one.
+    if (voice === myVoice) speakReply(text);
     history.push({ role: 'user', content: v, ...(display ? { display: '✦ ' + display } : {}) }, { role: 'assistant', content: text, refs });
     persist();
   } catch (e) {
@@ -284,43 +298,60 @@ Structure answers with short headings or bullets when useful; be concise (panel 
 }
 
 // ── Voice ──
+// The voice tutor walks through visible states: Hazır → Soru okunuyor → Sıra sende → (Dinliyorum) → Metni kontrol et →
+// Geri bildirim. Controls: repeat, slower, stop, type, end. By default a transcript waits in the box to be edited
+// and sent; “Otomatik gönder” sends it at once. There is no pronunciation score: the AI only sees text.
+const VSTATE = () => ({ ready: L('Hazır', 'Ready'), reading: L('Soru okunuyor', 'Reading the question'), turn: L('Sıra sende', 'Your turn'), listening: L('Dinliyorum', 'Listening'), review: L('Metni kontrol et', 'Check the text'), thinking: L('Geri bildirim hazırlanıyor', 'Preparing feedback'), feedback: L('Geri bildirim', 'Feedback') });
+function setVoiceState(st) { if (!voice) return; voice.state = st; drawVoice(); }
 function drawVoice() {
   const v = root && $('#apVoice', root); if (!v) return;
   v.hidden = !voice;
   if (!voice) { v.innerHTML = ''; return; }
-  const name = L(...LNAME[voice.lang]);
-  v.innerHTML = String(html`${icon('mic')}<span class="grow small"><b>${L('Sesli öğretmen', 'Voice tutor')}</b> · ${name}<span class="tiny muted"> · ${voiceInputSupport().ok ? L('soruyu dinle, mikrofona basıp cevapla', 'listen, then tap the mic to answer') : L('soruyu dinle, cevabını yaz', 'listen, then type your answer')}</span></span>
-    <button class="btn sm" id="apReplay" title="${L('Son soruyu tekrar oku', 'Replay the last question')}">${icon('speaker')}</button><button class="btn sm ghost" id="apVoiceEnd">${L('Bitir', 'End')}</button>`);
-  $('#apReplay', v).onclick = () => { const last = [...history].reverse().find((h) => h.role === 'assistant'); if (last) speakReply(last.content, true); };
+  const name = L(...LNAME[voice.lang]), st = voice.state || 'ready', auto = !!state.settings.voice?.autoSend;
+  v.innerHTML = String(html`<div class="row" style="gap:8px;align-items:center;width:100%">${icon('mic')}<span class="grow small"><b>${L('Sesli öğretmen', 'Voice tutor')}</b> · ${name}</span><span class="vstate ${st}" role="status" aria-live="polite">${VSTATE()[st]}</span></div>
+    <div class="row vctl" style="gap:4px;flex-wrap:wrap;margin-top:6px"><button class="btn sm" id="apReplay" title="${L('Son soruyu tekrar oku', 'Replay the last question')}">${icon('speaker')}${L('Tekrar', 'Repeat')}</button><button class="btn sm" id="apSlow">${icon('speaker')}${L('Yavaş', 'Slower')}</button><button class="btn sm" id="apVStop">${icon('stop')}${L('Dur', 'Stop')}</button><button class="btn sm" id="apType">${icon('edit')}${L('Yaz', 'Type')}</button>
+      <label class="tiny row" style="gap:4px;align-items:center"><input type="checkbox" id="apAuto" ${auto ? 'checked' : ''}>${L('Otomatik gönder', 'Auto-send')}</label><span class="grow"></span><button class="btn sm ghost" id="apVoiceEnd">${L('Bitir', 'End')}</button></div>
+    <div class="tiny muted" style="margin-top:4px">${st === 'review' ? L('Konuşman yazıya döküldü: gerekirse düzelt, sonra gönder.', 'Your speech was transcribed: fix it if needed, then send.') : voiceInputSupport().ok ? L('Soruyu dinle, mikrofona basıp cevapla ya da yaz. Telaffuz puanı verilmez.', 'Listen, then tap the mic or type. No pronunciation score is given.') : L('Soruyu dinle, cevabını yaz. Telaffuz puanı verilmez.', 'Listen, then type your answer. No pronunciation score is given.')}</div>`);
+  const last = () => [...history].reverse().find((h) => h.role === 'assistant');
+  $('#apReplay', v).onclick = () => { const m = last(); if (m) speakReply(m.content, true); };
+  $('#apSlow', v).onclick = () => { const m = last(); if (m) speakReply(m.content, true, 0.75); };
+  $('#apVStop', v).onclick = () => { stopSpeaking(); stopListening(); setVoiceState('turn'); };
+  $('#apType', v).onclick = () => { stopSpeaking(); stopListening(); setVoiceState('turn'); $('#apIn', root)?.focus(); };
+  $('#apAuto', v).onchange = (e) => setSetting('voice.autoSend', e.target.checked, { silent: true });
   $('#apVoiceEnd', v).onclick = () => { voice = null; stopSpeaking(); stopListening(); drawVoice(); };
 }
 // Lines marked with 🗣 are spoken in the drill language; with "Read aloud" on, ordinary replies are read
 // in the interface language (Markdown stripped).
-function speakReply(text, force = false) {
-  if (!canSpeak()) return;
+function speakReply(text, force = false, rate = 1) {
+  if (!canSpeak()) { if (voice) setVoiceState('turn'); return; }
   const vs = state.settings.voice?.byLang || {};
   if (voice) {
     const lines = String(text).split('\n').filter((l) => l.trim().startsWith(SAY)).map((l) => l.replace(SAY, '').replace(/[*_`#>]/g, '').trim()).filter(Boolean);
-    if (lines.length) speakText(lines.join(' '), voice.lang, { voice: vs[voice.lang] || '' });
+    if (lines.length) { const my = voice; setVoiceState('reading'); speakText(lines.join(' '), voice.lang, { voice: vs[voice.lang] || '', rate, onEnd: () => { if (voice === my && voice.state === 'reading') setVoiceState('turn'); } }); }
+    else setVoiceState('turn');
     return;
   }
   if (!force && !state.settings.aiPanel.readAloud) return;
   const plain = String(text).replace(/```[\s\S]*?```/g, ' ').replace(/[*_`#>|]/g, '').replace(/\[(.*?)\]\(.*?\)/g, '$1').replace(/\s+/g, ' ').trim().slice(0, 1500);
-  if (plain) speakText(plain, state.settings.lang === 'en' ? 'en' : 'tr', { voice: vs[state.settings.lang] || '' });
+  if (plain) speakText(plain, state.settings.lang === 'en' ? 'en' : 'tr', { voice: vs[state.settings.lang] || '', rate });
 }
 async function micInput() {
   const b = $('#apMic', root), inp = $('#apIn', root);
   if (listening) { stopListening(); return; }
   stopSpeaking();
   const lang = voice?.lang || (state.settings.lang === 'en' ? 'en' : 'tr');
-  listening = true; b.classList.add('rec'); b.setAttribute('aria-pressed', 'true');
+  listening = true; b.classList.add('rec'); b.setAttribute('aria-pressed', 'true'); if (voice) setVoiceState('listening');
   const ph = inp.placeholder; inp.placeholder = L('Dinliyorum…', 'Listening…');
   const r = await listenOnce(lang);
   listening = false; b.classList.remove('rec'); b.setAttribute('aria-pressed', 'false'); inp.placeholder = ph;
   if (!r.ok) {
     if (r.reason !== 'cancel') toast({ 'no-speech': L('Ses algılanmadı. Tekrar dene.', 'No speech detected. Try again.'), denied: L('Mikrofon izni verilmedi.', 'Microphone permission was not granted.'), 'no-recogniser': L('Bu cihazda konuşma tanıma uygulaması bulunamadı. Klavyenin mikrofonunu kullanabilirsin.', 'No speech-recognition app was found on this device. You can use the keyboard’s microphone.'), timeout: L('Süre doldu.', 'Timed out.') }[r.reason] || L('Ses tanıma çalışmadı.', 'Speech recognition did not work.'), 'warn', 4000);
+    if (voice) setVoiceState('turn');
     return;
   }
-  if (voice) { send(r.text); return; }
+  if (voice) {
+    if (state.settings.voice?.autoSend) { send(r.text); return; }
+    inp.value = r.text; setVoiceState('review'); inp.focus(); return;
+  }
   inp.value = (inp.value ? inp.value.trim() + ' ' : '') + r.text; inp.focus();
 }

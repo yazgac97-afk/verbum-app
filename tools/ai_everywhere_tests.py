@@ -1,6 +1,6 @@
 """AI-everywhere tests: inline AI strip on every screen, context-aware ready actions, free chat,
 selection bubble, privacy of hidden answers. Real Chromium; AI mocked (requests are logged)."""
-import json, sys
+import json, sys, re
 exec(open('/home/claude/verbum-app/tools/polyglot_tests.py').read().split("SECTIONS = [")[0])
 LOG = []
 def anth4(route):
@@ -19,6 +19,7 @@ def fresh3(p, name, w, h, mob=False, ai=True):
     return ctx, pg, errs
 def acts(pg): return pg.evaluate("[...document.querySelectorAll('#aiStrip .ais-act')].map((b) => b.textContent.trim())")
 def click_act(pg, label):
+    if pg.locator('#aiStrip .ais-act', has_text=label).count() == 0 and pg.locator('#aisMore').count(): pg.click('#aisMore'); pg.wait_for_timeout(200)
     n0 = len(LOG); pg.locator('#aiStrip .ais-act', has_text=label).first.click(); pg.wait_for_timeout(1300)
     return LOG[-1] if len(LOG) > n0 else None
 def last_user(req): return req['messages'][-1]['content'] if req else ''
@@ -37,10 +38,10 @@ with sync_playwright() as p:
             go(pg, '#/' + r, 700)
             a = acts(pg)
             if not pg.locator('#aiStrip').count(): miss.append(r)
-            elif len(a) < 2: few.append((r, a))
+            elif (len(a) if not pg.locator('#aisMore').count() else int(re.findall(r'\d+', pg.inner_text('#aisMore'))[-1])) < 2: few.append((r, a))
             if overflow(pg): over.append(r)
         ok(f'[{w}] every content screen ({len(ROUTES)}) has the inline AI strip', not miss, miss)
-        ok(f'[{w}] every strip offers at least 2 ready actions', not few, few)
+        ok(f'[{w}] every strip offers at least 2 ready actions (compact: 1–2 shown, the rest one tap away under “Tümü”)', not few, few)
         ok(f'[{w}] no horizontal overflow with the strip', not over, over)
         bad = []
         for r in NO_STRIP:
@@ -52,9 +53,9 @@ with sync_playwright() as p:
 
     ctx, pg, errs = fresh3(p, 'aie-ctx', 1366, 860)
     go(pg, '#/lexicon/serendipity/en', 1500)
-    req = click_act(pg, 'Kullanım ve kayıt')
+    req = click_act(pg, 'Üslup ve kullanım')
     ok('Word action sends the word as context and opens the panel', req and 'Current word: serendipity' in req['system'] and pg.is_visible('#aiPanel'), req and req['system'][-300:])
-    ok('The chat shows the action label, not the raw prompt', '✦ Kullanım ve kayıt' in pg.inner_text('#apBody') and 'Explain the usage' not in pg.inner_text('#apBody'))
+    ok('The chat shows the action label, not the raw prompt', '✦ Üslup ve kullanım' in pg.inner_text('#apBody') and 'Explain the usage' not in pg.inner_text('#apBody'))
     ok('Mentor replies in the interface language by instruction', req and 'Reply in Turkish' in req['system'])
     go(pg, '#/la/fr/grammar/subj-present', 1000)
     req = click_act(pg, 'Türkçeyle karşılaştır')
@@ -64,7 +65,7 @@ with sync_playwright() as p:
     req = click_act(pg, 'İpucu')
     ok('Before answering, the hint request does not leak the answer', req and 'Current exercise:' in req['system'] and 'correct answer' not in req['system'], req and req['system'][-400:])
     pg.locator('#quiz .option').first.click(); pg.wait_for_timeout(300)
-    ok('After answering, “why is this right?” becomes available', 'Neden böyle?' in acts(pg), acts(pg))
+    ok('After answering, “why is this right?” becomes available (and leads the compact strip)', acts(pg)[:1] == ['Neden böyle?'], acts(pg))
     go(pg, '#/la/it/reading/r-b1', 1000)
     req = click_act(pg, 'Özetle')
     ok('Reading actions send the text being read', req and 'Il rito del caffè' in req['system'] and 'caffè sospeso' in req['system'])
@@ -88,20 +89,28 @@ with sync_playwright() as p:
     ok('Polyglot actions see the list on screen', req and 'embarazada' in req['system'])
     # free chat from the strip and general questions without context
     go(pg, '#/la/fr/words', 900)
-    n0 = len(LOG); pg.fill('#aisIn', 'Fransızca öğrenirken en iyi podcast türü nedir?'); pg.press('#aisIn', 'Enter'); pg.wait_for_timeout(1300)
-    ok('The strip’s question box sends a free question with the context', len(LOG) > n0 and 'podcast' in last_user(LOG[-1]) and 'Current word:' in LOG[-1]['system'])
+    if pg.locator('#aisMore').count(): pg.click('#aisMore'); pg.wait_for_timeout(200)
+    box = '#aisIn'
+    if not pg.locator('#aisIn').is_visible():
+        # The panel is already open (no second question box) or the strip is compact: ask from the panel.
+        if pg.locator('#aisAskBtn').count(): pg.click('#aisAskBtn'); pg.wait_for_timeout(300)
+        box = '#apIn'
+    n0 = len(LOG); pg.fill(box, 'Fransızca öğrenirken en iyi podcast türü nedir?'); pg.press(box, 'Enter'); pg.wait_for_timeout(1300)
+    ok('The strip’s “Sor” sends a free question with the context', len(LOG) > n0 and 'podcast' in last_user(LOG[-1]) and 'Current word:' in LOG[-1]['system'])
     pg.click('#apCtxT'); pg.wait_for_timeout(100)
     n0 = len(LOG); pg.fill('#apIn', 'Bana bir fıkra anlat'); pg.press('#apIn', 'Enter'); pg.wait_for_timeout(1200)
     ok('Context can be switched off for general chat', len(LOG) > n0 and 'SCREEN CONTEXT' not in LOG[-1]['system'])
     pg.click('#apCtxT')
-    ok('Panel quick actions match the screen', 'Kullanım ve kayıt' in pg.inner_text('#apQuick'))
+    ok('Panel quick actions match the screen', 'Üslup ve kullanım' in pg.inner_text('#apQuick'))
     # selection bubble
     go(pg, '#/la/it/reading/r-b1', 1000)
     pg.evaluate("""() => { const p = document.querySelector('.la-para p'); const r = document.createRange(); r.selectNodeContents(p); const s = getSelection(); s.removeAllRanges(); s.addRange(r); p.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); }""")
     pg.wait_for_timeout(300)
     ok('Selecting text shows the AI selection bubble', pg.is_visible('.ai-sel'))
-    n0 = len(LOG); pg.click('.ai-sel [data-sel="translate"]'); pg.wait_for_timeout(1300)
-    ok('“Translate” from the bubble sends the selected passage', len(LOG) > n0 and 'Selected passage:' in LOG[-1]['system'] and 'Italian into Turkish' in last_user(LOG[-1]))
+    n0 = len(LOG); pg.click('.ai-sel [data-sel="translate"]'); pg.wait_for_timeout(900)
+    ok('“Translate” in the reader first shows the editorial translation in context, with no request', len(LOG) == n0 and pg.locator('.rd-panel:not([hidden])').count() == 1)
+    pg.locator('.rd-panel [data-p="ai"]').click(); pg.wait_for_timeout(1300)
+    ok('…and “AI ile çevir” sends the selected passage with its sentence', len(LOG) > n0 and 'Selected passage:' in LOG[-1]['system'] and 'into Turkish' in last_user(LOG[-1]))
     # collapse persists
     pg.click('#aisToggle'); pg.wait_for_timeout(200)
     go(pg, '#/today', 900)
@@ -120,7 +129,7 @@ with sync_playwright() as p:
     ctx.close()
     ctx, pg, errs = fresh3(p, 'aie-touch', 412, 915, True)
     go(pg, '#/la/it/reading/r-b1', 1500)
-    pg.evaluate("""() => { const w = document.createTreeWalker(document.querySelector('#page'), NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode())) if (/caffè sospeso/.test(t.data)) break; const r = document.createRange(); r.setStart(t, 2); r.setEnd(t, 30); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }""")
+    pg.evaluate("""() => { const w = document.createTreeWalker(document.querySelector('#page'), NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode())) if (/caffè sospeso/.test(t.data)) break; const r = document.createRange(); r.selectNodeContents(document.querySelector('.la-para p')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }""")
     pg.wait_for_timeout(900)
     box = pg.locator('.ai-sel').bounding_box() if pg.is_visible('.ai-sel') else None
     ok('Touch: a long-press style selection (no mouseup) shows the bubble inside the screen', box and box['x'] >= 0 and box['x'] + box['width'] <= 412 and box['y'] + box['height'] <= 915, box)

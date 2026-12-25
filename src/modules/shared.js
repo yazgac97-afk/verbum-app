@@ -76,7 +76,8 @@ export function entryView(entry, sum, { compact = false } = {}) {
   const defsBody = groups.map(([k, defs]) => { const [src, pos] = k.split('|'); return html`
       <div class="entry-meta" style="margin:6px 0 2px"><span class="pos">${pos || L('anlamlar', 'senses')}</span><span class="tiny">${src}</span></div>
       <ol class="def-list">${defs.slice(0, compact ? 3 : 12).map((d) => html`<li>${d.def}</li>`)}</ol>`; });
-  return html`<div class="entry">
+  const cacheNote = entry.fromCache ? html`<p class="tiny ${entry.stale ? 'warn-t' : 'muted'}" style="margin:0 0 6px">${icon(entry.stale ? 'wifioff' : 'history')} ${entry.stale ? L('Kaynağa ulaşılamadı; cihazdaki kayıt gösteriliyor', 'Source unreachable; showing the copy saved on this device') : L('Cihazdaki kayıttan', 'From the copy saved on this device')} · ${new Date(entry.fetchedAt).toLocaleDateString(state.settings.lang === 'tr' ? 'tr-TR' : 'en-GB')}</p>` : '';
+  return html`<div class="entry">${cacheNote}
     <div class="entry-head">
       <div class="row between" style="align-items:flex-start;flex-wrap:nowrap">
         <div class="grow"><div class="headword ${compact ? '' : 'xl'}">${entry.wikt?.title || entry.word}</div>

@@ -263,7 +263,10 @@ with sync_playwright() as p:
         pg.click('[data-m="immersion"]'); pg.wait_for_timeout(300)
         ok('Immersion mode hides translations', 'askıda kahve' not in pg.inner_text('.la-reader'))
         pg.locator('.tw').nth(3).click(); pg.wait_for_timeout(600)
-        ok('Tapping a word opens a mini lookup', pg.is_visible('#wpop'))
+        ok('Tapping a word selects it and offers the tools (no lookup yet)', pg.is_visible('.ai-sel'))
+        pg.click('.ai-sel [data-sel="explain"]'); pg.wait_for_timeout(600)
+        if pg.locator('.rd-panel [data-p="wikt"]').count(): pg.click('.rd-panel [data-p="wikt"]'); pg.wait_for_timeout(800)
+        ok('Tapping a word opens a mini lookup (in context, definition on request)', pg.locator('.rd-panel:not([hidden])').count() == 1)
         # Placement → provisional level stored on the profile
         go(pg, '#/la/it/placement/run', 800)
         for _ in range(14):

@@ -1,7 +1,7 @@
 """v0.5.5 desk features: dense density, terminal accent, keyboard shortcuts, status bar goal/streak, weekly
 AI report, mistake-based AI test, voice tutor (web + Android bridge protocol), foldable split, backup
 reminder. Real Chromium against dist/index.html; AI, speech synthesis and speech recognition are mocked."""
-import json
+import json, re
 exec(open('/home/claude/verbum-app/tools/polyglot_tests.py').read().split("SECTIONS = [")[0])
 LOG = []
 QUIZ = {'questions': [{'q': f'Il faut que tu ___ ({i}).', 'options': ['viennes', 'viens', 'venir', 'venu'], 'a': 'viennes', 'why': 'Il faut que → subjonctif.', 'cat': 'mood'} for i in range(9)]
@@ -62,6 +62,7 @@ def week_reviews(pg):
     return sum(1 for r in idb(pg, 'revlog') if now - _dt.datetime.fromisoformat(str(r['at']).replace('Z', '+00:00')).timestamp() <= 7 * 86400)
 def css(pg, v): return pg.evaluate(f"getComputedStyle(document.documentElement).getPropertyValue('{v}').trim()")
 def strip_click(pg, label):
+    if pg.locator('#aiStrip .ais-act', has_text=label).count() == 0 and pg.locator('#aisMore').count(): pg.click('#aisMore'); pg.wait_for_timeout(200)
     n0 = len(LOG); pg.locator('#aiStrip .ais-act', has_text=label).first.click(); pg.wait_for_timeout(1200)
     return LOG[-1] if len(LOG) > n0 else None
 
@@ -99,7 +100,7 @@ with sync_playwright() as p:
     # 2 · shortcuts
     go(pg, '#/la/fr/grammar/subj-present', 1200)
     pg.keyboard.press('/'); pg.wait_for_timeout(200)
-    ok('“/” focuses the AI question box', pg.evaluate("document.activeElement && document.activeElement.id") == 'aisIn')
+    ok('“/” focuses an AI question box (strip when pinned, otherwise the panel)', pg.evaluate("document.activeElement && document.activeElement.id") in ('aisIn', 'apIn'))
     pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
     n0 = len(LOG); pg.keyboard.press('Alt+1'); pg.wait_for_timeout(1200)
     ok('Alt+1 runs the first ready AI action', len(LOG) > n0 and 'Current lesson:' in LOG[-1]['system'])
@@ -129,10 +130,15 @@ with sync_playwright() as p:
     ok(f'Report: reviews this week counted ({wr})', wr >= 5 and pg.locator('.stat .v').first.inner_text().strip() == str(wr), t[:300])
     ok('Report: most forgotten card listed', 'maison' in t and '×2' in t, t[:600])
     ok('Report: mistake categories listed', 'Kip' in t and 'Edat' in t)
+    days = pg.locator('.stat .v').nth(2).inner_text().strip()
+    ok('Report: study days never exceed 7 (calendar-day window)', days.endswith('/7') and int(days.split('/')[0]) <= 7, days)
     n0 = len(LOG); pg.click('#rpGen'); pg.wait_for_timeout(1500)
     req = LOG[-1] if len(LOG) > n0 else None
     ok('Report AI plan sends only the summary (numbers, forgotten fronts, categories)', req and 'maison' in json.dumps(req['messages'], ensure_ascii=False) and 'card review' in json.dumps(req['messages'], ensure_ascii=False).lower() and 'notes' not in req['system'].lower())
-    ok('Report AI plan is shown and saved for the week', 'Hafta özeti' in pg.inner_text('#rpOut') and kv(pg, 'report:' + pg.evaluate("document.querySelector('.hero .tiny').textContent.trim()")) is not None)
+    go(pg, '#/progress', 600); go(pg, '#/progress/report', 1200)
+    ok('Saved report renders as formatted text after reopening (no raw HTML)', 'Hafta özeti' in pg.inner_text('#rpOut') and '<p>' not in pg.inner_text('#rpOut') and pg.locator('#rpOut strong').count() >= 1, pg.inner_text('#rpOut')[:120])
+    wk = re.search(r'\d{4}-W\d{2}', pg.inner_text('.hero')).group(0)
+    ok('Report AI plan is shown and saved for the week', 'Hafta özeti' in pg.inner_text('#rpOut') and kv(pg, 'report:' + wk) is not None, wk)
     # 5 · mistake test
     go(pg, '#/la/fr/notebook', 1000)
     ok('Notebook offers the AI test from mistakes', pg.locator('a[href="#/la/fr/mistaketest"]').count() >= 1)
@@ -141,7 +147,8 @@ with sync_playwright() as p:
     n0 = len(LOG); pg.click('#mtGen'); pg.wait_for_timeout(1500)
     req = LOG[-1] if len(LOG) > n0 else None
     ok('Mistake test sends the mistake entries only', req and 'viens → viennes' in json.dumps(req['messages'], ensure_ascii=False) and 'Mistake notebook' not in req['system'])
-    ok('Invalid AI questions are dropped (10 valid of 11)', '1/10' in pg.inner_text('#mtQuiz'), pg.inner_text('#page')[:200])
+    nq = len((kv(pg, 'la:fr:mtest') or {}).get('qs') or [])
+    ok('Invalid AI questions are dropped; the test is sized by the evidence', 3 <= nq <= 10 and f'1/{nq}' in pg.inner_text('#mtQuiz') and 'BAD' not in json.dumps(kv(pg, 'la:fr:mtest')), pg.inner_text('#page')[:200])
     mis0 = len(idb(pg, 'sessions', 'mistake'))
     wrong = pg.locator('#mtQuiz [data-o]').filter(has_not_text='viennes').first
     wrong.click(); pg.wait_for_timeout(400)
@@ -151,18 +158,22 @@ with sync_playwright() as p:
         pg.keyboard.press('n'); pg.wait_for_timeout(250)
         if pg.locator('#mtQuiz').count(): pg.locator('#mtQuiz [data-o]').first.click(); pg.wait_for_timeout(250)
     pg.keyboard.press('n'); pg.wait_for_timeout(300)
-    ok('Mistake test finishes with a score', '/ 10' in pg.inner_text('#page'), pg.inner_text('#page')[:200])
-    ok('The generated test is saved for retaking', (kv(pg, 'la:fr:mtest') or {}).get('qs') and len(kv(pg, 'la:fr:mtest')['qs']) == 10)
+    nq = len((kv(pg, 'la:fr:mtest') or {}).get('qs') or [])
+    ok('Mistake test finishes with a score', f'/ {nq}' in pg.inner_text('#page'), pg.inner_text('#page')[:200])
+    ok('The generated test is saved for retaking, sized by the evidence (short test with few mistakes)', 3 <= nq <= 10, nq)
     # 6 · voice tutor (web)
     go(pg, '#/la/fr/grammar/subj-present', 1200)
-    ok('Academy screens offer the voice tutor', pg.locator('#aiStrip .ais-act', has_text='Sesli öğretmen').count() == 1)
+    if pg.locator('#aisMore').count(): pg.click('#aisMore'); pg.wait_for_timeout(200)
+    ok('Academy screens offer the voice tutor (one tap away under “Tümü”)', pg.locator('#aiStrip .ais-act', has_text='Sesli öğretmen').count() == 1)
     pg.evaluate("window.__said = []")
     req = strip_click(pg, 'Sesli öğretmen')
     ok('Voice tutor starts a spoken drill in the study language', req and 'VOICE DRILL in French' in req['system'] and pg.is_visible('#apVoice'))
     said = pg.evaluate("window.__said")
     ok('Only the 🗣 question is spoken, in French', said and said[-1]['text'].startswith("Qu'est-ce que") and said[-1]['lang'] == 'fr-FR', said)
     n0 = len(LOG); pg.click('#apMic'); pg.wait_for_timeout(1500)
-    ok('Mic answer is recognised in French and sent', pg.evaluate("window.__srLang") == 'fr-FR' and len(LOG) > n0 and 'je voudrais un café' in json.dumps(LOG[-1]['messages'], ensure_ascii=False))
+    ok('Mic answer is recognised in French and waits to be checked (no auto-send by default)', pg.evaluate("window.__srLang") == 'fr-FR' and len(LOG) == n0 and pg.input_value('#apIn') == 'je voudrais un café')
+    pg.press('#apIn', 'Enter'); pg.wait_for_timeout(1300)
+    ok('…then sent with Enter', len(LOG) > n0 and 'je voudrais un café' in json.dumps(LOG[-1]['messages'], ensure_ascii=False))
     pg.click('#apVoiceEnd'); pg.wait_for_timeout(200)
     ok('Ending the drill hides the voice banner', not pg.is_visible('#apVoice'))
     pg.evaluate("window.__srText = 'merhaba nasılsın'"); pg.wait_for_timeout(300); pg.click('#apMic'); pg.wait_for_timeout(900)

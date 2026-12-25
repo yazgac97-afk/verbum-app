@@ -180,11 +180,13 @@ const PROFS = {
   translation: [L('Çeviri hocası', 'Translation tutor'), 'translation between Turkish and the target language, accepting valid alternatives and explaining register'],
   writing: [L('Yazı ve üslup hocası', 'Writing & style tutor'), 'writing: precision, concision, register, structure, and natural phrasing'],
   etymology: [L('Etimoloji profesörü', 'Etymology professor'), 'word origins and historical linguistics. Only state etymologies you are confident are established; otherwise say you are unsure and point to Wiktionary/standard etymological dictionaries'],
+  lesson: [L('Bu dersi çalış', 'Study this lesson'), 'a focused drill on ONE target structure (lesson mode, not free conversation)'],
   culture: [L('Edebiyat ve kültür hocası', 'Literature & culture tutor'), 'literature, history and culture. Never invent quotations; quote only public-domain texts you are certain of, with work and section, and otherwise paraphrase'],
 };
 const PERSONA = { en: 'an English-language professor focused on precise professional and academic WRITING', fr: 'a professeur de français (langue et littérature) who knows French phonetics, the subjonctif, registers (soutenu/courant/familier) and the Académie française norm', it: 'un professore di lingua italiana who knows Tuscan-based standard Italian, regional variation, the congiuntivo and the Italian literary tradition', es: 'un catedrático de lengua española who knows Peninsular and Latin American norms (RAE/ASALE), voseo, ser/estar and por/para' };
 export async function professor(el, params, { lang, P, prof }) {
   const mode = PROFS[params[0]] ? params[0] : 'grammar';
+  if (mode === 'lesson' && !params[1]) { location.hash = `#/la/${lang}/grammar`; return; }
   const topic = params[1] ? P.grammar.find((g) => g.id === params[1]) : null;
   const rec = recurring(await mistakes(lang)).filter((r) => r.recurring).map((r) => catName(r.cat));
   const key = `vprof:${lang}:${mode}`;
@@ -192,7 +194,10 @@ export async function professor(el, params, { lang, P, prof }) {
   const system = `You are ${PERSONA[lang]}, teaching a Turkish-speaking adult (CEFR ${prof.level}). Specialism now: ${PROFS[mode][1]}.
 Explain in ${explainLang(prof)}; give examples in ${langEn(lang)} with translations. ${lang === 'es' ? `Learner's regional preference: ${prof.region}. Mention regional differences where relevant.` : ''}
 Be concrete: rules, minimal examples, typical Turkish-speaker errors, and one short exercise at the end when useful.
-${topic ? `Current lesson: ${topic.t} (${topic.lvl}).` : ''} ${rec.length ? `The learner's recurring weak areas: ${rec.join(', ')}.` : ''}`;
+${topic ? `Current lesson: ${topic.t} (${topic.lvl}).` : ''} ${rec.length ? `The learner's recurring weak areas: ${rec.join(', ')}.` : ''}
+${mode === 'lesson' && topic ? `LESSON MODE — practise ONLY this target structure: "${topic.t}" (${topic.tt}). Rule summary: ${String(topic.body).slice(0, 600)}
+Each turn: ask ONE short question in ${langEn(lang)} that the learner can only answer well by using the structure — a tiny situation plus a question (for the French subjunctive, for example: "Ton collègue est en retard. Que faut-il qu'il fasse ?"). Do not answer it yourself.
+After the learner answers: 1) say whether it is correct and give the corrected sentence if needed; 2) give the reason in one line in ${explainLang(prof)}; 3) "Bir daha dene:" followed by a NEW, similar question. Accept every grammatical, natural answer. Never drift into free conversation; if the learner goes off-topic, briefly steer back to the structure.` : ''}`;
   el.innerHTML = String(html`<div class="chips" style="margin-bottom:10px">${Object.entries(PROFS).map(([id, [t]]) => html`<a class="chip ${id === mode ? 'on' : ''}" href="#/la/${lang}/professor/${id}">${t}</a>`)}<a class="chip" href="#/poly/professor">${L('Polyglot profesörü', 'Polyglot professor')}</a></div>
     ${topic ? html`<div class="chips" style="margin-bottom:8px"><span class="chip">${L('Bağlam', 'Context')}: ${topic.t}</span></div>` : ''}
     ${(await aiReady()) ? '' : configureAI()}
@@ -200,6 +205,14 @@ ${topic ? `Current lesson: ${topic.t} (${topic.lvl}).` : ''} ${rec.length ? `The
       <form class="composer" id="pf"><textarea class="input" id="pi" rows="2" aria-label="${L('Sorun', 'Your question')}" placeholder="${topic ? L(`“${topic.t}” hakkında sor…`, `Ask about “${topic.t}”…`) : L('Sorunu yaz…', 'Ask your question…')}"></textarea>
       <div class="row" style="gap:6px"><button class="btn primary" id="ps">${icon('send')}${L('Sor', 'Ask')}</button><button class="btn ghost" type="button" id="pstop" hidden>${icon('stop')}${L('Durdur', 'Stop')}</button><button class="btn ghost" type="button" id="pclear">${L('Yeni konuşma', 'New conversation')}</button><button class="btn ghost" type="button" id="psave">${icon('note')}${L('Deftere kaydet', 'Save to notebook')}</button></div></form></div>`);
   const chat = $('#chat', el); let ctl = null;
+  const route = location.hash;
+  // A reply that arrives after the learner has left must not land in another lesson.
+  addEventListener('hashchange', () => ctl?.abort(), { once: true });
+  if (mode === 'lesson' && topic) {
+    const intro = document.createElement('div'); intro.className = 'notice small'; intro.style.marginBottom = '8px';
+    intro.innerHTML = String(html`${icon('goal')}<div class="grow">${L('Ders modu: yalnız', 'Lesson mode: only')} <b lang="${lang}">${topic.t}</b>. ${L('Her cevaptan sonra düzeltme, kısa gerekçe ve yeni bir deneme gelir.', 'After each answer: a correction, a short reason and a new try.')} <a href="#/la/${lang}/speak">${L('Serbest konuşmak istersen burası', 'For free conversation, go here')}</a></div>${msgs.length ? '' : html`<button class="btn primary sm" id="pfirst">${icon('play')}${L('İlk soruyu getir', 'Get the first question')}</button>`}`);
+    chat.before(intro);
+  }
   const bubble = (m) => { const d = document.createElement('div'); d.className = 'msg ' + (m.role === 'user' ? 'me' : 'ai'); d.innerHTML = m.role === 'user' ? String(html`<p>${m.content}</p>`) : md(m.content); chat.appendChild(d); chat.scrollTop = chat.scrollHeight; return d; };
   msgs.forEach(bubble);
   $('#pf', el).onsubmit = async (e) => {
@@ -209,13 +222,15 @@ ${topic ? `Current lesson: ${topic.t} (${topic.lvl}).` : ''} ${rec.length ? `The
     const out = bubble({ role: 'assistant', content: '' }); out.innerHTML = String(spinner(L('Düşünüyor…', 'Thinking…')));
     ctl = new AbortController(); $('#pstop', el).hidden = false;
     try {
-      const text = await ai({ system, messages: msgs.slice(-12), signal: ctl.signal, feature: 'la-professor', onText: (t) => { out.innerHTML = md(t); } });
+      const text = await ai({ system, messages: msgs.slice(-12), signal: ctl.signal, feature: 'la-professor', onText: (t) => { if (location.hash === route) out.innerHTML = md(t); } });
+      if (location.hash !== route) return;
       out.innerHTML = md(text); msgs.push({ role: 'assistant', content: text });
       try { sessionStorage.setItem(key, JSON.stringify(msgs.slice(-20))); } catch {}
     } catch (err) { out.innerHTML = String(html`<div class="notice bad">${err instanceof AIError ? err.message : String(err.message || err)}</div>`); msgs.pop(); }
     finally { ctl = null; $('#pstop', el).hidden = true; }
   };
   $('#pstop', el).onclick = () => ctl?.abort();
+  $('#pfirst', el)?.addEventListener('click', (e) => { e.currentTarget.remove(); $('#pi', el).value = L('Hazırım, ilk soruyu sor.', 'I am ready — ask the first question.'); $('#pf', el).requestSubmit(); });
   $('#pclear', el).onclick = () => { msgs = []; sessionStorage.removeItem(key); chat.innerHTML = ''; };
   $('#psave', el).onclick = async () => { if (!msgs.length) return; await saveNote({ title: `${langName(lang)} · ${PROFS[mode][0]}`, text: msgs.map((m) => (m.role === 'user' ? '❓ ' : '') + m.content).join('\n\n'), source: 'Verbum AI', tags: [lang, 'professor'] }); toast(L('Dil defterine kaydedildi.', 'Saved to the language notebook.'), 'ok'); };
 }
@@ -277,8 +292,17 @@ export async function progress(el, _p, { lang, P, prof }) {
 export async function settings(el, _p, { lang, prof }) {
   const vs = ttsEngine() === 'web' ? voicesFor(voiceTag(lang, prof.region)) : [];
   const cur = (state.settings.voice?.byLang || {})[lang] || '';
-  el.innerHTML = String(html`<div class="card stack" style="max-width:640px">
-    <label class="field"><span>${L('Seviye', 'Level')}</span><select class="input" id="lv">${LEVELS.map((l) => html`<option ${prof.level === l ? 'selected' : ''}>${l}</option>`)}</select><span class="field-help">${prof.levelSource === 'placement' ? L('Şu anki değer seviye sınavından geldi.', 'The current value came from the placement test.') : ''}</span></label>
+  const exName = { tr: 'Türkçe', target: langName(lang), both: L('Türkçe + hedef dil terimleri', 'Turkish + target-language terms'), en: 'English' }[prof.explain] || 'Türkçe';
+  el.innerHTML = String(html`<div class="card" style="max-width:640px;margin-bottom:12px"><div class="eyebrow">${L('Bu akademide diller', 'Languages in this academy')}</div>
+    <dl class="lang-dl">
+      <dt>${L('Çalışılan dil', 'Study language')}</dt><dd><b>${langName(lang)}</b></dd>
+      <dt>${L('Arayüz dili', 'Interface language')}</dt><dd>${state.settings.lang === 'en' ? 'English' : 'Türkçe'} <span class="tiny muted">· ${L('üst çubuktaki TR/EN; çalışılan dili değiştirmez', 'TR/EN in the top bar; does not change the study language')}</span></dd>
+      <dt>${L('Açıklama dili', 'Explanation language')}</dt><dd>${exName}</dd>
+      <dt>${L('Karşılık (kaynak) dili', 'Source (translation) language')}</dt><dd>Türkçe</dd>
+      <dt>${L('Seslendirme', 'Speech')}</dt><dd>${voiceTag(lang, prof.region)}${cur ? ' · ' + cur : ' · ' + L('otomatik ses', 'automatic voice')}</dd>
+    </dl></div>
+  <div class="card stack" style="max-width:640px">
+    <label class="field"><span>${L('Çalışma düzeyi', 'Study level')}</span><select class="input" id="lv">${LEVELS.map((l) => html`<option ${prof.level === l ? 'selected' : ''}>${l}</option>`)}</select><span class="field-help">${prof.levelSource === 'placement' ? L('Şu anki değer seviye sınavından geldi.', 'The current value came from the placement test.') : ''}</span></label>
     <label class="field"><span>${L('Günlük yeni kelime hedefi', 'Daily new-word target')}</span><input class="input" id="dt" type="number" min="0" max="60" value="${prof.daily.target}"><span class="field-help">${L('Her yeni kelime ilk haftalarda birkaç tekrar getirir; hedefi tekrar yüküne göre ayarla.', 'Each new word brings several reviews in the first weeks; set the target with your review load in mind.')}</span></label>
     <label class="lswitch"><input type="checkbox" id="dp" ${prof.daily.paused ? 'checked' : ''}><span>${L('Yeni kelimeleri duraklat (tekrarlar sürer)', 'Pause new words (reviews continue)')}</span></label>
     <label class="field"><span>${L('Açıklama dili', 'Explanation language')}</span><select class="input" id="ex">${[['tr', 'Türkçe'], ['target', langName(lang)], ['both', L('Türkçe + hedef dil terimleri', 'Turkish + target-language terms')], ['en', 'English']].map(([v, t]) => html`<option value="${v}" ${prof.explain === v ? 'selected' : ''}>${t}</option>`)}</select><span class="field-help">${L('AI profesör ve konuşma ekranlarında kullanılır. Arayüz dili bundan bağımsızdır.', 'Used by the AI professor and conversation screens. The interface language is independent of this.')}</span></label>

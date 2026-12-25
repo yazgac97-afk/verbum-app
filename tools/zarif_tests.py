@@ -1,6 +1,6 @@
 """Zarif Türkçe module: data integrity (node), navigation, item pages, cards, quiz correctness and keys,
 studio detection + AI rewrite request, AI strip actions, layouts. Real Chromium; AI mocked."""
-import json, subprocess
+import json, re, subprocess
 src = open('/home/claude/verbum-app/tools/desk_tests.py').read()
 exec(src.split("install('/home/claude/verbum-app/dist/index.html')")[0])
 out = subprocess.run(['node', '/home/claude/verbum-app/tools/zarif_check.mjs'], capture_output=True, text=True).stdout
@@ -48,10 +48,11 @@ with sync_playwright() as p:
             if len(opts) != 4 or len(set(opts)) != 4: bad.append(('opts', opts))
             pg.evaluate("document.activeElement && document.activeElement.blur()")
             pg.keyboard.press(str((k % 4) + 1)); pg.wait_for_timeout(150)
-            if pg.locator('#zfQuiz .option.right').count() != 1: bad.append(('right', pg.inner_text('#zfQuiz')[:120]))
+            amb = 'editoryal incelemede' in pg.inner_text('#zfQuiz').lower()
+            if pg.locator('#zfQuiz .option.right').count() != (2 if amb else 1): bad.append(('right', pg.inner_text('#zfQuiz')[:120]))
             pg.keyboard.press('n'); pg.wait_for_timeout(150)
-    ok('Quiz: 30 questions, 4 distinct options, exactly one correct each, keys 1–4 and N work', not bad, bad[:3])
-    ok('Quiz: finishes with a score and saves stats', '/ 10' in pg.inner_text('#page') and (kv(pg, 'zarif:stats') or {}).get('tests') == 3)
+    ok('Quiz: 30 questions, 4 distinct options, exactly one correct each (two only on the item under editorial review), keys 1–4 and N work', not bad, bad[:3])
+    ok('Quiz: finishes with a score and saves stats', re.search(r'\d+ / (9|10)', pg.inner_text('#page')) and (kv(pg, 'zarif:stats') or {}).get('tests') == 3)
     go(pg, '#/zarif/test/conj', 900)
     ok('Connector-only test', 'Bağlaçlar' in pg.inner_text('#zfQuiz'))
     # studio

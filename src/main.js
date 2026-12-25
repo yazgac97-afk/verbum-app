@@ -129,13 +129,14 @@ async function updateStatus() {
   const goalN = at ? at.n : st.newToday, goalT = at ? at.target : (state.settings.newPerDay || 10) * 2;
   const goalPct = goalT ? Math.min(100, Math.round((100 * goalN) / goalT)) : 0;
   const t = new Date(), hh = String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
-  const online = navigator.onLine !== false;
+  const online = navigator.onLine !== false, ai = await aiStatus();
   bar.innerHTML = String(html`<span class="sb-cell"><b>${ac.code}</b> ${academyName(ac)}${sum ? ' · ' + sum : ''}</span>
     <a class="sb-cell" href="#/review${mine != null ? '/lang/' + ac.id : ''}">${L('TEKRAR', 'DUE')} <b>${mine != null ? mine : due.length}</b>${mine != null ? html` / ${due.length}` : ''}</a>
     <a class="sb-cell" href="#/today" title="${L('Günlük hedef', 'Daily goal')}: ${goalN}/${goalT}">${L('HEDEF', 'GOAL')} <b>${at?.paused ? '—' : goalPct + '%'}</b><span class="sb-meter" aria-hidden="true"><i style="width:${at?.paused ? 0 : goalPct}%"></i></span></a>
     <a class="sb-cell" href="#/progress" title="${L('Arka arkaya çalışılan gün', 'Consecutive study days')}">${L('SERİ', 'STREAK')} <b>${st.streak}</b> ${L('gün', 'd')}</a>
     <span class="sb-grow"></span>
-    <span class="sb-cell"><span class="sb-dot ${online ? '' : 'off'}"></span>${online ? L('ÇEVRİMİÇİ', 'ONLINE') : L('ÇEVRİMDIŞI', 'OFFLINE')}</span>
+    <span class="sb-cell" title="${L('İnternet bağlantısı', 'Internet connection')}"><span class="sb-dot ${online ? '' : 'off'}"></span>${L('İNTERNET', 'INTERNET')} <b>${online ? L('VAR', 'ON') : L('YOK', 'OFF')}</b></span>
+    <a class="sb-cell" href="#/aisettings" title="${L('Yapay zekâ sağlayıcısı', 'AI provider')}"><span class="sb-dot ${ai === 'connected' || ai === 'connecting' ? '' : ai === 'unverified' ? 'warn' : 'off'}"></span>AI <b>${L(...STATUS_TEXT[ai]).toLocaleUpperCase(state.settings.lang === 'tr' ? 'tr-TR' : 'en')}</b></a>
     <span class="sb-cell">${hh}</span><span class="sb-cell">v${APP_VERSION}</span>`);
 }
 function scheduleStatus() { clearTimeout(statusTimer); statusTimer = setTimeout(updateStatus, 60); }
@@ -161,8 +162,11 @@ async function updateAiState(s) {
   s = s || await aiStatus();
   const t = L(...STATUS_TEXT[s]);
   const pill = $('#aiStatus');
-  if (pill) { pill.dataset.s = s; pill.querySelector('.lbl').textContent = t; pill.title = L('Yapay Zekâ durumu: ', 'AI status: ') + t + ' — ' + L('ayarları aç', 'open settings'); }
+  if (pill) { pill.dataset.s = s; pill.querySelector('.lbl').textContent = 'AI · ' + t; pill.title = L('Yapay Zekâ durumu: ', 'AI status: ') + t + ' — ' + L('ayarları aç', 'open settings'); }
   const sbs = $('#sbAiState'); if (sbs) sbs.textContent = t;
+  // Internet and AI are separate: an offline badge appears only when the device itself is offline.
+  document.body.classList.toggle('net-off', navigator.onLine === false);
+  scheduleStatus();
 }
 
 const SUB = { browse: ['Kartlar', 'Cards'], new: ['Yeni kart', 'New card'], daily: ['Günün kelimeleri', 'Today’s words'], historical: ['Osmanlıca', 'Ottoman'], tools: ['Araçlar', 'Tools'], engine: ['Dönüşüm Motoru', 'Transformation Engine'], argument: ['Argüman Mimarı', 'Argument Architect'], challenge: ['Günün görevi', 'Daily challenge'], replace: ['Kelime değiştirme', 'Word replacement'], rehearse: ['Konuşma provası', 'Rehearsal'], manipulation: ['Manipülasyon dedektörü', 'Manipulation detector'], library: ['Teknik kütüphanesi', 'Technique library'], lab: ['Uygulama lab.', 'Application lab'], lowndes: ['Lowndes', 'Lowndes'], yes: ['Yes!', 'Yes!'], explore: ['Kâşif', 'Explorer'], phrases: ['İfade defteri', 'Phrasebook'], play: ['Oyun', 'Game'], customise: ['Düzenle', 'Customise'], course: ['Kurs', 'Course'], device: ['Söz sanatı', 'Device'], topic: ['Konu', 'Topic'], drill: ['Alıştırma', 'Drill'], book: ['Kitap', 'Book'], '@compare': ['Karşılaştır', 'Compare'] };
@@ -195,6 +199,7 @@ async function renderShell() {
       <button class="top-search" id="topSearch" aria-label="${L('Ara ya da komut çalıştır', 'Search or run a command')}">${icon('search')}<span class="label">${L('Ara, git, çalıştır…', 'Search, jump, run…')}</span><span class="kbd">Ctrl K</span></button>
       <div class="top-actions">
         <span class="offline-chip" id="offChip" role="status" ${navigator.onLine === false ? '' : 'hidden'} title="${L('Çevrimdışı: kartlar, kitaplar, notlar ve kayıtlı sözlük girişleri çalışır; AI ve yeni sözlük aramaları bağlantı ister.', 'Offline: cards, books, notes and saved dictionary entries work; AI and new dictionary lookups need a connection.')}">${icon('wifioff')}<span class="hide-m">${L('Çevrimdışı', 'Offline')}</span></span>
+        <span class="net-badge" id="netBadge" role="status">${icon('wifioff')}<span>${L('İnternet yok', 'No internet')}</span></span>
         <button class="ai-status" id="aiStatus" data-s="unconfigured"><span class="dot"></span><span class="lbl"></span></button>
         <div class="seg hide-m" role="group" aria-label="${L('Dil', 'Language')}"><button data-lang="tr" class="${s.lang === 'tr' ? 'on' : ''}">TR</button><button data-lang="en" class="${s.lang === 'en' ? 'on' : ''}">EN</button></div>
         <button class="icon-btn hide-m" id="themeBtn" aria-label="${L('Görünüm', 'Appearance')}" title="${L('Görünüm: tema, vurgu rengi, yazı boyutu', 'Appearance: theme, accent, text size')}">${icon('palette')}</button>

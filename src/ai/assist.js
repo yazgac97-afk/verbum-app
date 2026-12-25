@@ -2,8 +2,9 @@
 // strip under each page header, and an "ask about the selection" bubble. Everything runs through the
 // AI Mentor panel, so answers keep the conversation, can be saved to the notebook or turned into cards.
 import { html, raw, $, $$, esc } from '../core/util.js';
-import { state, L, setSetting, setContext } from '../core/state.js';
+import { state, L, setSetting, setContext, toast } from '../core/state.js';
 import { icon } from '../ui/components.js';
+import { pushLayer, popLayer, dropLayer } from '../ui/layers.js';
 import { canSpeak } from '../core/speech.js';
 
 const LN = { tr: 'Turkish', en: 'English', fr: 'French', it: 'Italian', es: 'Spanish', ota: 'Ottoman Turkish' };
@@ -12,6 +13,8 @@ const q = (s) => `“${String(s).slice(0, 80)}”`;
 // would distort a measurement (the placement test).
 const NO_STRIP = new Set(['mentor', 'aisettings', 'settings', 'appearance', 'explore', 'practice']);
 const NO_STRIP_LA = new Set(['professor', 'speak', 'settings']);
+/** AI is locked while a measurement runs (the placement test): no panel, no shortcuts, no requests. */
+export function aiLocked(route = state.route) { const p = route?.params || {}; return route?.name === 'la' && p[1] === 'placement' && p[2] === 'run'; }
 export function stripAllowed(route = state.route) {
   if (!route) return false;
   if (NO_STRIP.has(route.name)) return false;
@@ -72,7 +75,7 @@ export function actionsFor(c = state.context || {}, route = state.route || {}) {
   // ── generic actions from what is on screen ──
   if (c.word) {
     const w = q(c.word), inL = lname && lang !== 'tr' ? ` (${lname})` : '';
-    add('usage', L('Kullanım ve kayıt', 'Usage & register'), `Explain the usage, register (formal/literary/everyday), collocations and common mistakes of ${w}${inL}.`, 'lexicographer');
+    add('usage', L('Üslup ve kullanım', 'Register & usage'), `Explain the usage, register (formal/literary/everyday), collocations and common mistakes of ${w}${inL}.`, 'lexicographer');
     add('examples', L('3 doğal örnek', '3 natural examples'), `Write three natural example sentences with ${w}${inL} in different contexts, each with a Turkish translation. Label them as AI examples.`, 'lexicographer');
     add('nuance', L('Eş anlamlılar ve nüans', 'Synonyms & nuance'), `Give near-synonyms of ${w}${inL} and explain the nuance between them with a minimal example each.`, 'lexicographer');
     add('origin', L('Köken', 'Origin'), `Explain the origin of ${w}${inL}; flag uncertainty and give a confidence level. Do not invent.`, 'etymologist');
@@ -131,66 +134,128 @@ export function renderStrip() {
   const why = acts.find((x) => x.id === 'why'), vo = acts.find((x) => x.id === 'voice');
   const rest = acts.filter((x) => x !== why && x !== vo);
   const shown = [...(why ? [why] : []), ...rest.slice(0, 6 - (why ? 1 : 0) - (vo ? 1 : 0)), ...(vo ? [vo] : [])];
+  // Compact by default: the one or two most relevant actions + "Ask" + "All"; content stays first.
+  // Appearance → "AI strip: full" pins the full strip; "All" expands it for this screen only.
+  const full = !!state.settings.aiStrip?.full || stripExpanded === location.hash;
+  const top = primary(shown);
   strip.classList.toggle('collapsed', collapsed);
+  strip.classList.toggle('compact', !collapsed && !full);
+  const ctxChip = html`<span class="tiny muted ais-ctx" title="${L('AI’nin gördüğü bağlam', 'What the AI sees')}">${icon('eye')} ${contextSummary(c)}</span>`;
   strip.innerHTML = String(html`<button class="ai-strip-tag" id="aisToggle" aria-expanded="${!collapsed}" title="${collapsed ? L('Yapay zekâ eylemlerini göster', 'Show AI actions') : L('Gizle', 'Hide')}">${icon('spark')}<span>AI</span></button>
-    ${collapsed ? html`<span class="tiny muted ais-ctx">${contextSummary(c)}</span>` : html`
+    ${collapsed ? html`<span class="tiny muted ais-ctx">${contextSummary(c)}</span>` : full ? html`
     <div class="ais-acts" role="group" aria-label="${L('Hazır AI eylemleri', 'Ready AI actions')}">${shown.map((a, i) => html`<button class="chip ais-act" data-ais="${i}" title="${a.prompt}">${a.label}</button>`)}</div>
-    <form class="ais-ask" id="aisAsk" role="search"><input class="input sm" id="aisIn" autocomplete="off" placeholder="${L('Bu ekran hakkında ya da başka bir şey sor…', 'Ask about this screen — or anything…')}" aria-label="${L('Yapay zekâya sor', 'Ask the AI')}"><button class="btn sm primary" aria-label="${L('Sor', 'Ask')}">${icon('up')}</button></form>
-    <span class="tiny muted ais-ctx" title="${L('AI’nin gördüğü bağlam', 'What the AI sees')}">${icon('eye')} ${contextSummary(c)}</span>`}`);
+    <form class="ais-ask" id="aisAsk" role="search"><input class="input sm" id="aisIn" autocomplete="off" placeholder="${L('Bu ekran hakkında ya da başka bir şey sor…', 'Ask about this screen — or anything…')}" aria-label="${L('Yapay zekâya sor', 'Ask the AI')}"><button class="btn primary sm" aria-label="${L('Sor', 'Ask')}">${icon('up')}</button></form>
+    ${ctxChip}${state.settings.aiStrip?.full ? '' : html`<button class="btn ghost sm ais-more" id="aisLess">${L('Daha az', 'Less')}</button>`}` : html`
+    <div class="ais-acts" role="group" aria-label="${L('Hazır AI eylemleri', 'Ready AI actions')}">${top.map((a) => html`<button class="chip ais-act" data-ais="${shown.indexOf(a)}" title="${a.prompt}">${a.label}</button>`)}
+      <button class="chip ais-ask-btn" id="aisAskBtn" title="${L('Bu ekran hakkında ya da başka bir şey sor', 'Ask about this screen — or anything')}">${icon('chat')}${L('Sor', 'Ask')}</button>
+      ${shown.length > top.length ? html`<button class="chip ais-more" id="aisMore" aria-expanded="false">${L('Tümü', 'All')} <span class="muted">${shown.length}</span></button>` : ''}</div>`}`);
   $('#aisToggle', strip).onclick = () => { setSetting('aiStrip.collapsed', !collapsed, { silent: true }); renderStrip(); };
   $$('[data-ais]', strip).forEach((b) => (b.onclick = () => runAction(shown[Number(b.dataset.ais)])));
+  $('#aisAskBtn', strip)?.addEventListener('click', () => openAsk(''));
+  $('#aisMore', strip)?.addEventListener('click', () => { stripExpanded = location.hash; renderStrip(); $('#aiStrip .ais-act')?.focus(); });
+  $('#aisLess', strip)?.addEventListener('click', () => { stripExpanded = ''; renderStrip(); });
   const f = $('#aisAsk', strip);
   if (f) f.onsubmit = (e) => { e.preventDefault(); const v = $('#aisIn', strip).value.trim(); if (!v) { openAsk(''); return; } $('#aisIn', strip).value = ''; openAsk(v); };
 }
-export function runAction(a) { if (a) globalThis.verbumAsk?.(a.prompt, { mode: a.mode, label: a.label, voice: a.voice }); }
+let stripExpanded = '';
+// The two most useful actions for this screen (lesson: compare + quiz; after an answer: why; exercise: hint).
+const PRI = ['why', 'hint', 'turkish', 'quizme', 'zf-diff', 'zf-ex', 'irreg', 'sum', 'alt', 'plan', 'usage', 'pexplain', 'ptranslate', 'improve', 'patterns', 'interpret', 'coach'];
+export function primary(acts) {
+  const picked = PRI.map((id) => acts.find((a) => a.id === id)).filter(Boolean).slice(0, 2);
+  for (const a of acts) { if (picked.length >= 2) break; if (!picked.includes(a) && a.id !== 'voice') picked.push(a); }
+  return picked;
+}
+// Help that gives away part of the answer marks the current attempt as assisted (reviews, tests, mistakes).
+const ASSISTING = new Set(['hint', 'why', 'answer', 'irreg', 'zf-diff', 'zf-ex']);
+export function runAction(a) {
+  if (!a) return;
+  if (ASSISTING.has(a.id)) document.dispatchEvent(new CustomEvent('verbum:assisted', { detail: { id: a.id } }));
+  globalThis.verbumAsk?.(a.prompt, { mode: a.mode, label: a.label, voice: a.voice });
+}
 function openAsk(text) { globalThis.verbumAsk?.(text || null); }
 
-// ── Selection bubble: select any text in a page → Explain / Translate / Ask ──
-let bubble = null, selText = '';
-function hideBubble() { if (bubble) bubble.hidden = true; }
+// ── Selection toolbar: select text → Kopyala · Açıkla · Çevir · Karta ekle · Sor ──
+// Selecting never calls a remote service; only a tap on a button does. Pages can take over an action by
+// listening for `verbum:sel-action` and calling preventDefault() (the reader explains in context and makes
+// phrase cards). The toolbar floats above or below the selection without covering it; when there is no
+// room, or on touch screens (where the system menu sits on the selection), it docks at the bottom.
+let bubble = null, selText = '', selRange = null, selLayer = null;
+// On touch screens the docked toolbar is a layer: the system Back button closes it (and the selection) first.
+function hideBubble(nav = false) {
+  if (bubble) bubble.hidden = true;
+  if (selLayer) { const id = selLayer; selLayer = null; if (nav === true) dropLayer(id); else return popLayer(id); }
+  return Promise.resolve();
+}
+export function selectionText() { return selText; }
+async function selAction(act) {
+  const t = selText, range = selRange;
+  await hideBubble(); // let the toolbar's history entry settle before anything navigates or opens a sheet
+  if (act !== 'copy') { try { getSelection().removeAllRanges(); } catch {} }
+  const ev = new CustomEvent('verbum:sel-action', { detail: { act, text: t, range }, cancelable: true });
+  document.dispatchEvent(ev);
+  if (ev.defaultPrevented) return;
+  if (act === 'copy') { navigator.clipboard?.writeText(t).then(() => toast(L('Kopyalandı.', 'Copied.'), 'ok', 1200), () => toast(L('Kopyalanamadı.', 'Could not copy.'), 'warn')); return; }
+  if (act === 'card') { try { sessionStorage.setItem('vprefill', JSON.stringify({ front: t, lang: state.context?.lang || '' })); } catch {} location.hash = '#/review/new'; return; }
+  if (act === 'say') { import('../modules/shared.js').then((m) => m.speak(t, state.context?.lang || 'tr')); return; }
+  setContext({ ...(state.context || {}), passage: t });
+  const lname = LN[state.context?.lang] || '';
+  const P = {
+    explain: ['Explain the selected passage in plain language.', 'general'],
+    translate: [`Translate the selected passage naturally${lname && state.context?.lang !== 'tr' ? ` from ${lname} into Turkish` : ' (TR↔EN)'} and note difficult phrases.`, 'tutor'],
+    words: ['List the most useful words and phrases in the selected passage with meanings and one example each.', 'lexicographer'],
+  }[act];
+  if (P) globalThis.verbumAsk?.(P[0], { mode: P[1] }); else globalThis.verbumAsk?.(null);
+}
 function showBubble(rect) {
   if (!bubble) {
-    bubble = document.createElement('div'); bubble.className = 'ai-sel'; bubble.setAttribute('role', 'toolbar'); bubble.setAttribute('aria-label', L('Seçim için yapay zekâ', 'AI for the selection'));
+    bubble = document.createElement('div'); bubble.className = 'ai-sel'; bubble.setAttribute('role', 'toolbar'); bubble.setAttribute('aria-label', L('Seçim araçları', 'Selection tools'));
     document.body.appendChild(bubble);
     bubble.addEventListener('mousedown', (e) => e.preventDefault()); // keep the selection
-    bubble.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-sel]'); if (!b) return;
-      const t = selText; hideBubble();
-      setContext({ ...(state.context || {}), passage: t });
-      const lname = LN[state.context?.lang] || '';
-      const P = {
-        explain: ['Explain the selected passage in plain language.', 'general'],
-        translate: [`Translate the selected passage naturally${lname && state.context?.lang !== 'tr' ? ` from ${lname} into Turkish` : ' (TR↔EN)'} and note difficult phrases.`, 'tutor'],
-        words: ['List the most useful words and phrases in the selected passage with meanings and one example each.', 'lexicographer'],
-      }[b.dataset.sel];
-      if (P) globalThis.verbumAsk?.(P[0], { mode: P[1] }); else globalThis.verbumAsk?.(null);
-    });
+    bubble.addEventListener('click', (e) => { const b = e.target.closest('[data-sel]'); if (b) selAction(b.dataset.sel); });
   }
-  bubble.innerHTML = String(html`${icon('spark')}<button data-sel="explain">${L('Açıkla', 'Explain')}</button><button data-sel="translate">${L('Çevir', 'Translate')}</button><button data-sel="words">${L('Kelimeler', 'Words')}</button><button data-sel="ask">${L('Sor…', 'Ask…')}</button>`);
-  bubble.hidden = false;
-  const bw = bubble.offsetWidth || 260, x = Math.max(8, Math.min(innerWidth - bw - 8, rect.left + rect.width / 2 - bw / 2));
-  // On touch screens the system copy/paste menu sits above the selection, so go below it.
+  const foreign = state.context?.lang && state.context.lang !== state.settings.lang;
+  bubble.innerHTML = String(html`<button data-sel="copy">${icon('copy')}<span>${L('Kopyala', 'Copy')}</span></button><button data-sel="explain">${icon('info')}<span>${L('Açıkla', 'Explain')}</span></button><button data-sel="translate">${icon('globe')}<span>${L('Çevir', 'Translate')}</span></button>${foreign ? html`<button data-sel="say">${icon('speaker')}<span>${L('Dinle', 'Listen')}</span></button>` : ''}<button data-sel="card">${icon('plus')}<span>${L('Karta ekle', 'Add card')}</span></button><button data-sel="ask">${icon('chat')}<span>${L('Sor', 'Ask')}</span></button>`);
+  bubble.hidden = false; bubble.classList.remove('dock', 'side');
+  // Never over the text: in the free margin beside the selected block (vertical), otherwise docked at the bottom.
   const coarse = matchMedia('(pointer: coarse)').matches;
-  const y = !coarse && rect.top > 60 ? rect.top - 44 : Math.min(innerHeight - 56, rect.bottom + (coarse ? 14 : 8));
-  bubble.style.left = x + 'px'; bubble.style.top = y + 'px';
+  const block = selRange?.commonAncestorContainer && (selRange.commonAncestorContainer.nodeType === 1 ? selRange.commonAncestorContainer : selRange.commonAncestorContainer.parentElement)?.closest('p, li, div, td, blockquote');
+  const br = block?.getBoundingClientRect();
+  const top0 = (document.querySelector('.topbar')?.getBoundingClientRect().bottom || 0) + 6;
+  if (!coarse && br) {
+    bubble.classList.add('side');
+    const bw = bubble.offsetWidth || 130, bh = bubble.offsetHeight || 230;
+    const right = (document.querySelector('#aiPanel:not([hidden])')?.getBoundingClientRect().left) || innerWidth;
+    if (right - br.right >= bw + 20) {
+      bubble.style.left = br.right + 14 + 'px';
+      bubble.style.top = Math.max(top0, Math.min(innerHeight - bh - 8, rect.top - 6)) + 'px';
+      return;
+    }
+    bubble.classList.remove('side');
+  }
+  bubble.classList.add('dock'); bubble.style.left = ''; bubble.style.top = '';
+  if (coarse && !selLayer) selLayer = pushLayer(() => { selLayer = null; if (bubble) bubble.hidden = true; try { getSelection().removeAllRanges(); } catch {} }, 'selection');
 }
+/** Re-evaluate the current selection now (pages call this after selecting a word programmatically). */
+export function refreshSelection() { onSelNow(); }
+let onSelNow = () => {};
 export function initAssist() {
   if (typeof document === 'undefined') return;
   document.addEventListener('verbum:context', scheduleStrip);
   addEventListener('verbum:rendered', scheduleStrip);
-  const onSel = () => setTimeout(() => {
+  const onSel = () => setTimeout(() => onSelNow(), 10);
+  onSelNow = () => {
     const s = getSelection(); const t = s ? String(s).trim() : '';
     if (!t || t.length < 2 || t.length > 4000 || !s.rangeCount) { hideBubble(); return; }
     const node = s.anchorNode && (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement);
     if (!node || !node.closest('#page') || node.closest('input, textarea, [contenteditable="true"], .ai-strip, .flash')) { hideBubble(); return; }
     if (!stripAllowed() && state.route?.name !== 'library') { hideBubble(); return; }
-    selText = t; showBubble(s.getRangeAt(0).getBoundingClientRect());
-  }, 10);
+    selText = t; selRange = s.getRangeAt(0).cloneRange(); showBubble(s.getRangeAt(0).getBoundingClientRect());
+  };
   document.addEventListener('mouseup', onSel);
   document.addEventListener('keyup', (e) => { if (e.key === 'Escape') hideBubble(); else if (e.shiftKey) onSel(); });
   document.addEventListener('touchend', onSel);
   // Android long-press selection (and handle dragging) only reports selectionchange.
   let selT = 0; document.addEventListener('selectionchange', () => { clearTimeout(selT); selT = setTimeout(onSel, 450); });
-  addEventListener('scroll', hideBubble, { passive: true });
-  addEventListener('hashchange', hideBubble);
+  addEventListener('scroll', () => { if (bubble && !bubble.classList.contains('dock')) hideBubble(); }, { passive: true });
+  addEventListener('hashchange', () => hideBubble(true));
 }

@@ -3,6 +3,7 @@ import { html, $, esc } from '../core/util.js';
 import { modal } from './components.js';
 import { openPalette, paletteOpen, closePalette } from './palette.js';
 import { toggleAiPanel, aiPanelState, closeAiFocus } from './aipanel.js';
+import { aiLocked } from '../ai/assist.js';
 import { saveNote } from '../core/notebook.js';
 
 // Keyboard shortcuts (spec §13). Ctrl = Cmd on macOS. Single-key shortcuts (N, R, ?) are user-
@@ -27,6 +28,7 @@ export const SHORTCUTS = () => [
   [(state.settings.shortcuts.repeat || 'r').toUpperCase(), L('Tekrarla / sesli oku', 'Repeat / replay audio')],
   [state.settings.shortcuts.help || '?', L('Bu yardım', 'This help')],
   ['1 – 9', L('Seçenek seç / kart notu', 'Pick option / grade card')],
+  ['U', L('Son kart notunu geri al', 'Undo the last card grade')],
   ['/', L('AI’ya soru sor (ekranın bağlamıyla)', 'Ask the AI (with this screen’s context)')],
   ['Alt 1–6', L('AI şeridindeki hazır düğmeyi çalıştır', 'Run a ready action from the AI strip')],
   ['G T', L('Bugün', 'Today')], ['G R', L('Kart tekrarı', 'Card review')], ['G L', L('Sözlük', 'Lexicon')], ['G H', L('Akademi ana sayfası', 'Academy home')],
@@ -70,13 +72,15 @@ const typing = (t) => t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.t
 
 export function initShortcuts() {
   document.addEventListener('keydown', (e) => {
+    // Never act while an input method is composing (Turkish/Ottoman/Japanese IMEs, dead keys).
+    if (e.isComposing || e.keyCode === 229) return;
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (mod && k === 'k') { e.preventDefault(); paletteOpen() ? closePalette() : openPalette(); return; }
     if (paletteOpen()) return; // the palette handles its own keys
     if (mod && k === 'f') { e.preventDefault(); const q = document.querySelector('#page [data-search]'); if (q) { q.focus(); q.select?.(); } else location.hash = '#/lexicon'; return; }
     if (mod && k === 'n') { e.preventDefault(); newNote(); return; }
-    if (mod && k === 'j') { e.preventDefault(); toggleAiPanel(); return; }
+    if (mod && k === 'j') { e.preventDefault(); if (aiLocked()) { toast(L('Seviye sınavı sürerken yapay zekâ kapalı.', 'AI is off during the placement test.'), 'info', 1800); return; } toggleAiPanel(); return; }
     if (mod && k === 'b') { e.preventDefault(); setSetting('sidebar.collapsed', !state.settings.sidebar.collapsed); return; }
     if (document.querySelector('.modal-back')) {
       if (k === 'Escape') { e.preventDefault(); const all = document.querySelectorAll('.modal-back'); const b = all[all.length - 1]; const x = b.querySelector('[data-close]'); if (x) x.click(); else b.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
@@ -86,6 +90,10 @@ export function initShortcuts() {
     if (mod && k === 'Enter') { if (actions.submit) { e.preventDefault(); actions.submit(); } else if (clickFirst('#page #chk, #page #check')) e.preventDefault(); return; }
     if (k === 'Escape') {
       if (document.querySelector('.menu')) { document.querySelector('.menu').remove(); return; }
+      // Back order: text selection (and its toolbar) → AI panel → page.
+      const sel = getSelection(); const bar = document.querySelector('.ai-sel:not([hidden])');
+      if (bar || (sel && !sel.isCollapsed && String(sel).trim() && !typing(e.target))) { sel?.removeAllRanges(); if (bar) bar.hidden = true; return; }
+      if (aiPanelState().open && !aiPanelState().focus && !typing(e.target)) { toggleAiPanel(); return; }
       if (document.body.classList.contains('nav-open')) { document.getElementById('navBack')?.click(); return; }
       if (aiPanelState().focus) { closeAiFocus(); return; }
       if (typing(e.target)) { e.target.blur(); return; }
@@ -94,14 +102,17 @@ export function initShortcuts() {
       if (state.route.params[0] != null) history.back();
       return;
     }
-    if (e.altKey && !mod && /^Digit[1-6]$/.test(e.code) && !typing(e.target)) {
+    if (e.altKey && !mod && /^Digit[1-6]$/.test(e.code) && !typing(e.target) && !aiLocked()) {
       const chips = [...document.querySelectorAll('#aiStrip .ais-act')].filter(visible);
       const c = chips[Number(e.code.slice(5)) - 1]; if (c) { e.preventDefault(); c.click(); } return;
     }
     if (typing(e.target) || mod || e.altKey) return;
+    // A held key must not grade twice, skip two cards or answer two questions.
+    if (e.repeat) return;
     if (gAt && Date.now() - gAt < 1500 && GOTO[k]) { e.preventDefault(); gAt = 0; location.hash = GOTO[k](); return; }
     gAt = 0;
     if (k === 'g') { gAt = Date.now(); return; }
+    if (k === '/' && aiLocked()) { e.preventDefault(); return; }
     if (k === '/') { e.preventDefault(); const box = document.querySelector('#aisIn'); if (visible(box)) box.focus(); else globalThis.verbumAsk?.(null); return; }
     const sc = state.settings.shortcuts;
     if (e.key === (sc.help || '?')) { e.preventDefault(); showHelp(); return; }
@@ -112,5 +123,6 @@ export function initShortcuts() {
     if (/^[1-9]$/.test(k) && actions.pick) { e.preventDefault(); actions.pick(Number(k)); return; }
     if (/^[1-9]$/.test(k) && pickOption(Number(k))) { e.preventDefault(); return; }
     if (k === 'h' && actions.hint) { e.preventDefault(); actions.hint(); return; }
+    if (k === 'u' && actions.undo) { e.preventDefault(); actions.undo(); return; }
   });
 }

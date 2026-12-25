@@ -14,7 +14,7 @@ const pct = (a, b) => (b >= MIN_REVIEWS ? Math.round((100 * a) / b) : null);
 const info = (t) => html`<details class="stat-info"><summary aria-label="${L('Nasıl hesaplanır?', 'How is this calculated?')}">?</summary><p class="tiny">${t}</p></details>`;
 
 export async function render(el, params = {}) {
-  if (params[0] === 'report') return (await import('./report.js')).render(el);
+  if (params[0] === 'report') return (await import('./report.js')).render(el, Object.values(params).slice(1));
   const cards = await db.all('cards'), rev = await db.all('revlog'), ses = await db.all('sessions');
   const range = Number(sessionStorage.getItem('vrange') ?? 30);
   const since = range ? Date.now() - range * 86400000 : 0;
