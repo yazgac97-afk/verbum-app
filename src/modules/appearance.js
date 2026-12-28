@@ -33,6 +33,13 @@ export async function render(el) {
         </div>
       </section>
 
+      <section class="settings-section" id="ap-nav"><h2>${L('Navigasyon', 'Navigation')}</h2>
+        ${row(L('Telefonda alt sekmeler', 'Bottom tabs on phones'), L('Kapalıyken menü sol üstteki düğmeden açılır (Trader Math düzeni). Açıkken eski beş sekme altta durur.', 'When off, the menu opens from the top-left button (Trader Math layout). When on, the old five tabs sit at the bottom.'),
+          html`<label class="switch"><input type="checkbox" id="navTabs" ${s.sidebar?.tabs ? 'checked' : ''}><i></i></label>`)}
+        ${row(L('Menüde son açılanlar', 'Recent items in the menu'), L('Yer imlerinin altında son açtığın dört ekran.', 'The four screens you opened last, under bookmarks.'),
+          html`<label class="switch"><input type="checkbox" id="navRecent" ${s.sidebar?.showRecents !== false ? 'checked' : ''}><i></i></label>`)}
+      </section>
+
       <section class="settings-section" id="ap-accent"><h2>${L('Vurgu rengi', 'Accent colour')}</h2>
         <p class="field-help" style="margin-bottom:12px">${L('Düğmeler, seçimler, ilerleme çubukları ve bağlantılarda kullanılır. Varsayılan, temanın kendi vurgusudur.', 'Used for buttons, selections, progress bars and links. The default is the theme’s own accent.')}</p>
         ${isTerm ? html`<div class="row" style="gap:10px;margin-bottom:12px;flex-wrap:wrap" id="termAcc"><span class="small">${L('Terminal vurgusu', 'Terminal accent')}</span>
@@ -103,6 +110,8 @@ export async function render(el) {
     const step = (d) => { const cur = state.settings.fontScale; const i = SIZES.findIndex(([v]) => v >= cur - 0.001); const next = d > 0 ? SIZES.find(([v]) => v > cur + 0.001) : [...SIZES].reverse().find(([v]) => v < cur - 0.001); if (next) setFs(next[0], true); else if (i < 0) setFs(cur, true); };
     $('#fsDown', el).onclick = () => step(-1);
     $('#fsUp', el).onclick = () => step(1);
+    $('#navTabs', el)?.addEventListener('change', (e) => setSetting('sidebar.tabs', e.target.checked));
+    $('#navRecent', el)?.addEventListener('change', (e) => setSetting('sidebar.showRecents', e.target.checked));
     $('#autoAdv', el)?.addEventListener('change', (e) => setSetting('practice.autoAdvance', e.target.checked, { silent: true }));
     $$('[data-strip]', el).forEach((b) => b.addEventListener('click', async () => { await setSetting('aiStrip.full', b.dataset.strip === '1', { silent: true }); $$('[data-strip]', el).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', String(x === b)); }); }));
     $('#aiSplit', el)?.addEventListener('change', async (e) => { await setSetting('aiPanel.split', e.target.checked, { silent: true }); (await import('../ui/aipanel.js')).syncSplit(); });

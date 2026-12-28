@@ -1,11 +1,17 @@
 // Information architecture: four groups (spec §3) + hubs used by the mobile bottom tabs.
 // IDs are the persistent route names used since v0.1 — never rename without a migration.
+// v0.7 Trader Math-style navigation: a few top-level areas, each a hub page (cards) whose sub-items open
+// under it in the sidebar. Group ids stay the same as before (saved collapsed state keeps working).
 export const GROUPS = [
-  { id: 'learn', tr: 'Öğren', en: 'Learn', items: ['academy', 'atlas', 'rhetoric', 'eloquence', 'zarif'] },
-  { id: 'practise', tr: 'Uygula', en: 'Practise', items: ['gym', 'commlab', 'persuasion', 'masterclass'] },
-  { id: 'knowledge', tr: 'Bilgi', en: 'Knowledge', items: ['lexicon', 'library', 'quotes', 'collections'] },
-  { id: 'personal', tr: 'Kişisel', en: 'Personal', items: ['today', 'mentor', 'review', 'progress', 'settings', 'appearance', 'aisettings'] },
+  { id: 'learn', hub: 'learn', icon: 'cap', tr: 'Öğren', en: 'Learn', items: ['lessons', 'academy', 'atlas', 'rhetoric', 'eloquence', 'zarif'] },
+  { id: 'practise', hub: 'practice', icon: 'dumbbell', tr: 'Pratik', en: 'Practice', items: ['drills', 'gym', 'review', 'commlab', 'persuasion', 'masterclass'] },
+  { id: 'knowledge', hub: 'knowledge', icon: 'library', tr: 'Bilgi', en: 'Knowledge', items: ['lexicon', 'library', 'quotes', 'collections'] },
+  { id: 'growth', hub: 'growth', icon: 'chart', tr: 'İlerleme', en: 'Progress', items: ['progress'], extra: ['report', 'browse', 'drillhist'] },
+  { id: 'personal', hub: 'settings', icon: 'gear', tr: 'Ayarlar', en: 'Settings', items: ['settings', 'appearance', 'aisettings'] },
 ];
+// Top-level single links above and below the areas.
+export const TOP = ['today'];
+export const AFTER = ['mentor'];
 
 export const SCREENS = {
   today: { icon: 'sun', tr: 'Bugün', en: 'Today', d: ['Günün brifingi', 'Your daily briefing'] },
@@ -32,21 +38,30 @@ export const SCREENS = {
   poly: { icon: 'layers', tr: 'Polyglot Academy', en: 'Polyglot Academy', d: ['Karşılaştırmalı çok dilli öğrenme', 'Comparative multilingual learning'] },
   pro: { icon: 'folder', tr: 'Profesyonel Dil', en: 'Professional Language', d: ['Finans, iş, diplomasi dili', 'Finance, business, diplomacy'] },
   explore: { icon: 'compass', tr: 'Keşfet', en: 'Explore', d: ['Öğrenme alanları', 'Learning areas'], hub: true },
-  practice: { icon: 'dumbbell', tr: 'Pratik', en: 'Practice', d: ['Uygulama alanları', 'Practice areas'], hub: true },
+  practice: { icon: 'dumbbell', tr: 'Pratik', en: 'Practice', d: ['Egzersiz, tekrar ve uygulama alanları', 'Drills, review and practice areas'], hub: true },
+  learn: { icon: 'cap', tr: 'Öğren', en: 'Learn', d: ['Dersler, akademi, köken, retorik, üslup', 'Lessons, academy, origins, rhetoric, style'], hub: true },
+  knowledge: { icon: 'library', tr: 'Bilgi', en: 'Knowledge', d: ['Sözlük, kitaplar, alıntılar, defter', 'Dictionary, books, quotations, notebook'], hub: true },
+  growth: { icon: 'chart', tr: 'İlerleme', en: 'Progress', d: ['Analiz, rapor, kartlar, egzersiz geçmişi', 'Analytics, report, cards, drill history'], hub: true },
+  lessons: { icon: 'layers', tr: 'Dersler', en: 'Lessons', d: ['Derinlemesine anlatım, çözümlü örnek, kendini dene', 'In-depth explanations, worked examples, self-checks'] },
+  drills: { icon: 'bolt', tr: 'AI Egzersizleri', en: 'AI Drills', d: ['AI’ın ürettiği puanlı egzersiz modülleri', 'Scored drill modules built by the AI'] },
+  about: { icon: 'compass', tr: 'Modül', en: 'Module', d: ['Başlamadan önce, istatistikler, nasıl çalışır', 'Before you start, statistics, how it works'], hub: true },
 };
 
 // Mobile bottom tabs (spec §3): Today / Explore / Practice / Library / AI.
 export const MOBILE_TABS = [
-  { id: 'today', icon: 'sun', tr: 'Bugün', en: 'Today', match: ['today', 'review', 'progress', 'settings', 'appearance', 'aisettings'] },
-  { id: 'explore', icon: 'compass', tr: 'Keşfet', en: 'Explore', match: ['explore', 'academy', 'atlas', 'rhetoric', 'eloquence', 'zarif', 'lexicon'] },
-  { id: 'practice', icon: 'dumbbell', tr: 'Pratik', en: 'Practice', match: ['practice', 'gym', 'commlab', 'persuasion', 'masterclass'] },
-  { id: 'library', icon: 'library', tr: 'Kütüphane', en: 'Library', match: ['library', 'quotes', 'collections'] },
+  { id: 'today', icon: 'sun', tr: 'Bugün', en: 'Today', match: ['today', 'review', 'progress', 'growth', 'settings', 'appearance', 'aisettings'] },
+  { id: 'explore', icon: 'compass', tr: 'Keşfet', en: 'Explore', match: ['explore', 'learn', 'lessons', 'academy', 'atlas', 'rhetoric', 'eloquence', 'zarif', 'lexicon'] },
+  { id: 'practice', icon: 'dumbbell', tr: 'Pratik', en: 'Practice', match: ['practice', 'drills', 'gym', 'commlab', 'persuasion', 'masterclass'] },
+  { id: 'library', icon: 'library', tr: 'Kütüphane', en: 'Library', match: ['library', 'knowledge', 'quotes', 'collections'] },
   { id: 'mentor', icon: 'spark', tr: 'AI', en: 'AI', match: ['mentor'] },
 ];
 
 export const HUBS = {
-  explore: ['lexicon', 'academy', 'atlas', 'rhetoric', 'eloquence', 'zarif'],
-  practice: ['gym', 'review', 'commlab', 'persuasion', 'masterclass'],
+  explore: ['lessons', 'lexicon', 'academy', 'atlas', 'rhetoric', 'eloquence', 'zarif'],
+  practice: ['drills', 'gym', 'review', 'commlab', 'persuasion', 'masterclass'],
+  learn: ['lessons', 'academy', 'atlas', 'rhetoric', 'eloquence', 'zarif'],
+  knowledge: ['lexicon', 'library', 'quotes', 'collections'],
+  growth: ['progress', 'report', 'browse', 'drillhist'],
 };
 
 export const groupOf = (id) => GROUPS.find((g) => g.items.includes(id));

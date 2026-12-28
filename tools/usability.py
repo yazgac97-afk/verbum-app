@@ -347,7 +347,7 @@ with sync_playwright() as p:
     check('US review: Space flips, 3 grades, progress saved', flipped and rev1 == rev0 + 1, (flipped, rev0, rev1))
     # themes
     pg.click('#themeBtn'); pg.wait_for_timeout(600)
-    check('US palette button opens Appearance', pg.evaluate("location.hash") == '#/appearance' and pg.locator('.theme-card').count() == 9)
+    check('US palette button opens Appearance', pg.evaluate("location.hash") == '#/appearance' and pg.locator('.theme-card').count() == 10)
     themes = []
     for th in ('graphite', 'amoled', 'navy', 'forest', 'bronze', 'obsidian', 'terminal', 'terminal-light', 'ivory'):
         pg.click(f'[data-theme-id="{th}"]'); pg.wait_for_timeout(250); themes.append(pg.get_attribute('html', 'data-theme'))
@@ -381,7 +381,7 @@ with sync_playwright() as p:
     check('US Ctrl+F focuses the search on the screen', pg.evaluate("document.activeElement && document.activeElement.hasAttribute('data-search')"))
     # favourites + recents
     go(pg, '#/atlas', 500); pg.hover('#sidebar .sb-group a[data-nav="atlas"]'); pg.click('#sidebar .sb-group a[data-nav="atlas"] [data-pin]'); pg.wait_for_timeout(400)
-    check('US pin a screen to favourites', pg.query_selector('#sidebar .sb-group:first-child a[data-nav="atlas"]') is not None)
+    check('US pin a screen to favourites', pg.query_selector('#sidebar .tm-fav a[data-nav="atlas"]') is not None)
     # today customise
     go(pg, '#/today/customise', 800); pg.click('[data-hide="rhetoric"]'); pg.wait_for_timeout(500)
     go(pg, '#/today', 700)
@@ -431,11 +431,13 @@ with sync_playwright() as p:
                 pg.screenshot(path=f"{SHOTS}/{sid.replace('/', '_')}-{w}.png")
         check(f'US {label} ({w}px): no horizontal overflow on {len(SCREENS) + 8} screens', not bad, bad)
     pg.set_viewport_size({'width': 390, 'height': 820}); go(pg, '#/today', 600)
-    check('US phone: bottom tabs visible, sidebar off-canvas', pg.is_visible('.mobile-tabs') and pg.query_selector('#sidebar').bounding_box()['x'] < 0)
-    pg.click('.mobile-tabs [data-tab="explore"]'); pg.wait_for_timeout(500)
-    check('US phone: Explore hub opens', pg.evaluate('location.hash') == '#/explore' and 'Sözlük' in pg.inner_text('#page'))
+    # v0.7 Trader Math navigation: no bottom tabs by default; the top-left menu opens the drawer.
+    check('US phone: menu button visible, sidebar off-canvas, no bottom tabs', pg.is_visible('#menuBtn') and not pg.is_visible('.mobile-tabs') and pg.query_selector('#sidebar').bounding_box()['x'] < 0)
     pg.click('#menuBtn'); pg.wait_for_timeout(400)
     check('US phone: menu opens the sidebar drawer', pg.evaluate("document.body.classList.contains('nav-open')"))
+    pg.click('#sidebar .tm-top[href="#/learn"]'); pg.wait_for_timeout(600)
+    check('US phone: Learn hub opens from the drawer', pg.evaluate('location.hash') == '#/learn' and 'Etimoloji Atlası' in pg.inner_text('#page'))
+    pg.click('#menuBtn'); pg.wait_for_timeout(400)
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     pg.click('#aiToggle'); pg.wait_for_timeout(400); pg.screenshot(path=SHOTS + '/aipanel-sheet-390.png')
     bb = pg.query_selector('#aiPanel').bounding_box()

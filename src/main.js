@@ -3,7 +3,8 @@ import { html, $, $$, esc, raw } from './core/util.js';
 import { snapshotBeforeUpgrade } from './core/db.js';
 import { migratePlainKey } from './core/secure.js';
 import { icon, BRAND_MARK } from './ui/components.js';
-import { GROUPS, SCREENS, MOBILE_TABS, groupOf, tabsFor } from './ui/nav.js';
+import { GROUPS, SCREENS, MOBILE_TABS, groupOf, tabsFor, TOP, AFTER } from './ui/nav.js';
+import { CATALOG, trackVisit } from './ui/catalog.js';
 import { ACADEMIES, academy, academyName, SECTIONS, LANG_ACADEMIES } from './academies/registry.js';
 import { getProfile, wordStates, switchAcademy, trackRoute, currentAcademy } from './academies/profile.js';
 import { dueCards } from './srs/srs.js';
@@ -65,6 +66,12 @@ async function sidebarHtml() {
       ${pinnable && id !== 'review' ? html`<button class="pin ${on ? 'on' : ''}" data-pin="${id}" aria-label="${on ? L('Sabitlemeyi kaldır', 'Unpin') : L('Sabitle', 'Pin')}" title="${on ? L('Sabitlemeyi kaldır', 'Unpin') : L('Favorilere sabitle', 'Pin to favourites')}">${icon('pin')}</button>` : ''}</a>`;
   };
   const group = (gid, label, inner, extra = '') => html`<div class="sb-group ${closed.has(gid) ? 'closed' : ''} ${extra}" data-group="${gid}"><button class="sb-gh eyebrow" data-gtoggle="${gid}" aria-expanded="${!closed.has(gid)}">${icon('chevdown')}<span>${label}</span></button><div class="sb-gbody">${inner}</div></div>`;
+  // Trader Math-style area: the row opens the area's card page, the chevron opens its sub-items.
+  const extraLink = (id) => { const c = CATALOG[id]; return html`<a class="sb-link ${location.hash === c.href ? 'active' : ''}" href="${c.href}" data-xnav="${id}" data-tip="${L(c.tr, c.en)}" data-tip-pos="right">${icon(c.icon)}<span>${L(c.tr, c.en)}</span></a>`; };
+  const tmSection = (g) => { const op = !closed.has(g.id); return html`<div class="sb-group tm-sec ${op ? '' : 'closed'}" data-group="${g.id}">
+    <div class="tm-row"><a class="sb-link tm-top ${route === g.hub ? 'active' : ''}" href="#/${g.hub}" data-nav="${g.hub}" data-tip="${L(g.tr, g.en)}" data-tip-pos="right">${icon(g.icon)}<span>${L(g.tr, g.en)}</span></a>
+    <button class="tm-chev" data-gtoggle="${g.id}" aria-expanded="${op}" aria-label="${L(g.tr, g.en)} · ${op ? L('alt menüyü kapat', 'collapse') : L('alt menüyü aç', 'expand')}">${icon('chevdown')}</button></div>
+    <div class="sb-gbody">${g.items.filter((id) => id !== g.hub).map((id) => link(id))}${(g.extra || []).map(extraLink)}</div></div>`; };
   const recents = (s.recents || []).filter((r) => SCREENS[r.id] && !fav.includes(r.id)).slice(0, 4);
   const hash = location.hash;
   const acLink = (href, ic, label) => html`<a class="sb-link ${acActive(href, hash) ? 'active' : ''}" href="${href}" data-ac="1" data-tip="${label}" data-tip-pos="right">${icon(ic)}<span>${label}</span></a>`;
@@ -85,9 +92,11 @@ async function sidebarHtml() {
     <div class="sb-search"><input class="input sm" id="sbSearch" type="search" placeholder="${L('Menüde ara…', 'Search the menu…')}" aria-label="${L('Menüde ara', 'Search the menu')}" autocomplete="off"></div>
     <div class="sb-scroll" id="sbScroll">
       ${acGroups}
-      ${fav.length ? group('fav', L('Favoriler', 'Favourites'), fav.map((id) => link(id))) : ''}
+      <div class="sb-group tm-main" data-group="main"><div class="sb-gbody">${TOP.map((id) => link(id))}</div></div>
+      ${GROUPS.map((g) => tmSection(g))}
+      <div class="sb-group tm-main" data-group="main2"><div class="sb-gbody">${AFTER.map((id) => link(id))}</div></div>
+      ${fav.length ? group('fav', L('Yer imleri', 'Bookmarks'), fav.map((id) => link(id)), 'tm-fav') : ''}
       ${s.sidebar.showRecents && recents.length ? group('recent', L('Son açılanlar', 'Recent'), recents.map((r) => html`<a class="sb-link" href="${r.href}" data-tip="${r.label}" data-tip-pos="right">${icon(SCREENS[r.id].icon)}<span>${r.label}</span></a>`), 'sb-recent') : ''}
-      ${GROUPS.map((g) => group(g.id, L(g.tr, g.en), g.items.map((id) => link(id))))}
       <p class="sb-empty tiny muted" hidden>${L('Eşleşen menü öğesi yok.', 'No matching menu item.')}</p>
     </div>
     <div class="sb-foot">
@@ -149,6 +158,8 @@ function renderTabs() {
   markTabs();
 }
 function markTabs() { const tabs = tabsFor(currentAcademy().id); $$('.mobile-tabs [data-tab]').forEach((a) => { const t = tabs.find((x) => x.id === a.dataset.tab); a.classList.toggle('active', !!t && t.match(state.route)); }); }
+// v0.7: phones and the unfolded Fold use the top-left menu drawer; bottom tabs come back from Appearance.
+function applyNavPrefs() { document.body.classList.toggle('tabs-on', !!state.settings.sidebar.tabs); }
 async function renderSidebar() {
   const sb = $('#sidebar'); if (!sb) return;
   sb.innerHTML = String(await sidebarHtml());
@@ -214,6 +225,7 @@ async function renderShell() {
   <aside class="ai-panel" id="aiPanel" hidden aria-label="${L('AI Koç paneli', 'AI Coach panel')}"></aside>
   <nav class="mobile-tabs" id="mobTabs" aria-label="${L('Ana sekmeler', 'Main tabs')}"></nav>`);
   renderTabs();
+  applyNavPrefs();
 
   await renderSidebar();
   $('#menuBtn').onclick = () => (document.body.classList.contains('nav-open') ? closeNav() : openNav());
@@ -285,7 +297,8 @@ async function renderPage({ keepScroll = false } = {}) {
   if (routeKey !== lastRoute) setContextQuiet(r);
   if (navLayer) closeNav(true);
   document.body.classList.remove('nav-open', 'focus-mode');
-  $$('#sidebar [data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === r.name));
+  $$('#sidebar [data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === r.name && !(r.name === 'progress' && r.params[0] === 'report') && !(r.name === 'review' && r.params[0] === 'browse') && !(r.name === 'drills' && r.params[0] === 'history')));
+  $$('#sidebar [data-xnav]').forEach((a) => a.classList.toggle('active', location.hash === a.getAttribute('href')));
   markTabs(); markAcLinks(); scheduleStatus();
   const page = $('#page');
   const token = ++renderToken;
@@ -307,6 +320,7 @@ async function renderPage({ keepScroll = false } = {}) {
   if (r.unknown) toast(L(`“${r.unknown}” adında bir ekran yok; Bugün açıldı.`, `There is no screen called “${r.unknown}”; opened Today.`), 'warn', 3500);
   if (routeKey !== lastRoute) { rememberRecent(r); if (!keepScroll) window.scrollTo(0, 0); $('#page').focus?.({ preventScroll: true }); }
   else if (keepScroll) window.scrollTo(0, sy);
+  if (routeKey !== lastRoute) trackVisit(r.name === 'progress' && r.params[0] === 'report' ? 'report' : r.name === 'review' && r.params[0] === 'browse' ? 'browse' : r.name === 'drills' && r.params[0] === 'history' ? 'drillhist' : r.name);
   lastRoute = routeKey;
   trackRoute();
   if (!/^(la|poly|pro)$/.test(r.name)) document.documentElement.style.setProperty('--academy', currentAcademy().accent);
@@ -338,7 +352,7 @@ async function boot() {
   window.addEventListener('hashchange', () => renderPage());
   onChange(async (st, path) => {
     if (path === 'lang') { await renderShell(); await renderPage({ keepScroll: true }); return; }
-    if (path.startsWith('sidebar') || path === 'recents') await renderSidebar();
+    if (path.startsWith('sidebar') || path === 'recents') { applyNavPrefs(); await renderSidebar(); }
     if (path.startsWith('ai')) emitStatus();
   });
   onAiStatus(updateAiState);

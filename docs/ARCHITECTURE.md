@@ -33,6 +33,11 @@ src/
     wikitext.js           Wiktionary wikitext parser: etymology templates → structured chain, IPA, audio, senses, relations
     langcodes.js          language/etymology codes → names + historical era
   srs/srs.js              FSRS scheduling (ts-fsrs), Verbum learning states, due queue
+  ui/catalog.js           v0.7 area catalogue: hub cards, module pages (before you start, stats, how it works)
+  data/lessons.js         v0.7 in-depth lessons: 7 tracks, 27 lessons, self-check questions
+  modules/lessons.js      #/lessons — lesson reader with self-check and progress
+  modules/drills.js       #/drills — AI drill modules (validated sets, AI grading, local sets, history)
+  modules/hub.js          #/learn #/practice #/knowledge #/growth (#/explore) card hubs; modules/about.js #/about/<id>
   ai/coach.js             AI Koç engine shared by the panel and #/mentor: 12 modes, coach rules, on-device learner
                           snapshot, next-step suggestions, quiz/card/NEXT blocks, ask-inside-an-answer, "Sohbet et"
   ai/client.js            shared AI layer: Anthropic / OpenAI / Gemini / compatible, streaming, usage log, error classes, limits

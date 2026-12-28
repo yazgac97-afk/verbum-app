@@ -130,6 +130,8 @@ with sync_playwright() as p:
         ctx.close()
         # Mobile tabs adapt to the academy
         ctx, pg, errs = fresh(p, 'drawer-m', 412, 915, True)
+        # v0.7: bottom tabs are optional (off by default); switch them on to check they still adapt
+        go(pg, '#/appearance', 700); pg.click('label.switch:has(#navTabs)'); pg.wait_for_timeout(300)
         go(pg, '#/la/es/words', 900)
         tabs = pg.evaluate("[...document.querySelectorAll('.mobile-tabs a')].map((a) => a.getAttribute('href'))")
         ok('Mobile tabs switch to the Spanish academy', '#/la/es/words' in tabs and '#/la/es/professor' in tabs, tabs)

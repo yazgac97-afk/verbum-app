@@ -325,8 +325,10 @@ async function send(textOverride, display) {
   const inp = $('#apIn', root);
   const v = (textOverride || inp.value).trim(); if (!v || ctl) return;
   if (aiLocked()) { lockedToast(); return; }
-  if (!(await aiReady())) { drawBody(); return; }
-  ctl = new AbortController(); $('#apStop', root).hidden = false; $('#apSend', root).hidden = true;
+  // The guard is taken before any await, so a fast second Enter cannot start a second request.
+  ctl = new AbortController();
+  if (!(await aiReady())) { ctl = null; drawBody(); return; }
+  $('#apStop', root).hidden = false; $('#apSend', root).hidden = true;
   inp.value = '';
   if (!history.length) $('#apBody', root).innerHTML = '';
   const q = replyTo; replyTo = null; drawQuote();
