@@ -42,6 +42,8 @@ export function srcBadge(kind, title) {
     C: [L('Genel bilgi', 'General knowledge'), 'c'],
     D: [L('AI örneği', 'AI-created example'), 'd'],
     DICT: [L('Sözlük kaynağı', 'Dictionary source'), 'a'],
+    MINE: [L('Senin kaydın', 'Your own record'), 'a'],
+    BOOK: [L('Kitabından alıntı', 'From your book'), 'a'],
     AI: [L('AI açıklaması · doğrulanmamış', 'AI explanation · unverified'), 'd'],
     DISPUTED: [L('Tartışmalı', 'Disputed'), 'warn'],
   };

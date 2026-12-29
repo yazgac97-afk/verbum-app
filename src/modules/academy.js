@@ -7,6 +7,7 @@ import { entryView, bindEntry, runAI, saveWord, anatomyView } from './shared.js'
 import { dailyPlan } from './today.js';
 import { db, kvGet, kvSet } from '../core/db.js';
 import { lower } from '../core/turkish.js';
+import { langName } from '../lexicon/langcodes.js';
 import { learnState, STATE_LABEL } from '../srs/srs.js';
 
 // Course descriptions (Verbum's own editorial copy) and the category each list belongs to. The lists are
@@ -26,6 +27,8 @@ const COURSE_INFO = {
   psychology: [['İnsan doğasını ve davranışı anlatan kelimeler.', 'Words for human nature and behaviour.'], 'intellectual'],
   finance: [['Ekonomi ve finans dilinin temel terimleri.', 'Core terms of economics and finance.'], 'professional'],
   rhetoric: [['Retoriğin teknik terimleri.', 'The technical vocabulary of rhetoric.'], 'intellectual'],
+  fransiz: [['Gündelik Türkçeye Fransızcadan geçtiği bilinen kelimeler; her kelimenin kökeni kaynaktan denetlenir.', 'Everyday Turkish words known as French loans; each origin is checked against the source.'], 'historical'],
+  academic: [['Makale, rapor ve akademik tartışmanın temel kelimeleri.', 'Core vocabulary of papers, reports and academic debate.'], 'intellectual'],
 };
 const CATS = () => [['all', L('Tümü', 'All')], ['literary', L('Edebî', 'Literary')], ['professional', L('Profesyonel', 'Professional')], ['intellectual', L('Entelektüel', 'Intellectual')], ['conversation', L('Sohbet', 'Conversation')], ['historical', L('Tarihî', 'Historical')]];
 let catFilter = 'all';
@@ -150,8 +153,28 @@ async function course(el, id) {
         <div class="chips" style="margin-top:12px" id="nextWords">${todo.slice(0, size).map((w) => html`<a class="chip" href="#/lexicon/${encodeURIComponent(w)}/${c.lang}">${w}</a>`)}</div>`
       : html`<p class="small" style="margin:0">${L('Bu kurstaki bütün kelimeler kartlarında. Tekrarla pekiştirmeye devam et.', 'Every word in this course is in your cards. Keep consolidating through review.')}</p><a class="btn" href="#/review" style="margin-top:10px">${icon('repeat')}${L('Tekrara git', 'Go to review')}</a>`}
     </div></div>
+    ${l.checkOrigin ? html`<div class="panel-card" id="ocPanel"><header><h3>${L('Kökeni kaynaktan denetle', 'Check origins against the source')}</h3></header><div class="body">
+      <p class="small ink2" style="margin-top:0">${L('Her kelime Wiktionary/TDK’de açılır; kaynağın verdiği ilk köken dili yazılır. Uymayanlar işaretlenir. Sonuçlar cihazda önbelleğe alınır.', 'Each word is opened in Wiktionary/TDK and the first origin language the source gives is shown. Mismatches are flagged. Results are cached on the device.')}</p>
+      <button class="btn" id="ocRun">${icon('search')}${L('Denetimi başlat', 'Run the check')}</button><div id="ocOut" style="margin-top:10px"></div></div></div>` : ''}
     <details class="acc"><summary>${L('Tüm kelimeler', 'All words')} <span class="count">${l.words.length}</span></summary><div class="acc-body"><div class="chips">${l.words.map((w) => { const k = byWord.has(w.toLowerCase()) ? st(w) : ''; return html`<a class="chip ${k ? 'on' : ''}" href="#/lexicon/${encodeURIComponent(w)}/${c.lang}" title="${k ? L(...STATE_LABEL[k]) : L('Henüz çalışılmadı', 'Not studied yet')}">${w}${k === 'MASTERED' ? ' ✓' : ''}</a>`; })}</div></div></details>`);
   el.querySelectorAll('[data-size]').forEach((b) => (b.onclick = () => { size = Number(b.dataset.size); sessionStorage.setItem('vlesson', String(size)); el.querySelectorAll('[data-size]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', String(x === b)); }); $('#nextWords', el).innerHTML = String(html`${todo.slice(0, size).map((w) => html`<a class="chip" href="#/lexicon/${encodeURIComponent(w)}/${c.lang}">${w}</a>`)}`); }));
+  $('#ocRun', el)?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget; btn.disabled = true; const out = $('#ocOut', el);
+    const res = []; let k = 0;
+    const draw = () => { const ok = res.filter((r) => r.st === 'ok').length, bad = res.filter((r) => r.st === 'diff'), none = res.filter((r) => r.st === 'none').length;
+      out.innerHTML = String(html`<div class="small">${res.length}/${l.words.length} · <span style="color:var(--ok)">✓ ${ok}</span> · <span style="color:var(--warn)">⚠ ${bad.length}</span> · — ${none}</div>
+        ${bad.length ? html`<div class="notice warn" style="margin-top:8px">${icon('warn')}<div class="small"><b>${L('Kaynak farklı köken veriyor', 'The source gives another origin')}:</b> ${bad.map((r) => html`<a href="#/lexicon/${encodeURIComponent(r.w)}/${c.lang}">${r.w}</a> (${r.o})`).reduce((a, x, i) => html`${a}${i ? ', ' : ''}${x}`, '')}</div></div>` : ''}
+        <div class="chips" style="margin-top:8px">${res.map((r) => html`<a class="chip ${r.st === 'ok' ? 'on' : ''}" href="#/lexicon/${encodeURIComponent(r.w)}/${c.lang}" title="${r.src}">${r.st === 'ok' ? '✓' : r.st === 'diff' ? '⚠' : '—'} ${r.w}${r.o ? ' · ' + r.o : ''}</a>`)}</div>
+        ${none ? html`<p class="tiny muted">${L('“—”: kaynakta köken bulunamadı ya da kaynağa ulaşılamadı; köken iddia edilmez.', '“—”: no origin in the source or the source was unreachable; no origin is claimed.')}</p>` : ''}`); };
+    const one = async (w) => {
+      let st = 'none', o = '', src = '';
+      try { const e = await lookup(w, c.lang); if (e?.found) { const sm = summarize(e); const first = sm.origins[0]; if (first) { o = langName(first, state.settings.lang); src = 'Wiktionary'; st = first === l.checkOrigin || first === 'frm' || first === 'fro' ? 'ok' : 'diff'; } else if (sm.tdkOrigin) { o = sm.tdkOrigin; src = 'TDK'; st = /^fr/i.test(sm.tdkOrigin) ? 'ok' : 'diff'; } } } catch {}
+      res.push({ w, st, o, src });
+    };
+    const worker = async () => { while (k < l.words.length) { const w = l.words[k++]; await one(w); if (el.isConnected) draw(); } };
+    await Promise.all([worker(), worker(), worker()]);
+    btn.disabled = false; btn.textContent = L('Yeniden denetle', 'Check again');
+  });
   $('#start', el)?.addEventListener('click', () => lesson(el, todo.slice(0, size).map((w) => ({ word: w, lang: c.lang })), L(l.tr, l.en)));
 }
 
@@ -169,7 +192,7 @@ async function lesson(el, words, title) {
       <div class="card" id="ent">${spinner(L('Kaynaktan yükleniyor…', 'Loading from source…'))}</div>
       <div class="grid g2" style="margin-top:14px">
         <div class="card"><div class="caps">${L('Bağlam (AI)', 'Context (AI)')}</div><p class="small ink2" style="margin-top:6px">${L('Doğal kullanım, kayıt ve iki örnek cümle.', 'Natural usage, register and two example sentences.')}</p><button class="btn small" id="ctx">${icon('spark')}${L('Açıkla', 'Explain')}</button><div id="ctxOut" style="margin-top:10px"></div></div>
-        <div class="card"><div class="caps">${L('Kendi cümlen', 'Your own sentence')}</div><textarea class="input" id="own" placeholder="${L('Bu kelimeyle bir cümle yaz…', 'Write a sentence with this word…')}" style="min-height:70px;margin-top:8px"></textarea><button class="btn small" id="chk" style="margin-top:8px">${L('Değerlendir', 'Check')}</button><div id="chkOut" style="margin-top:10px"></div></div>
+        <div class="card"><div class="caps">${L('Kendi cümlen', 'Your own sentence')}</div><textarea class="input" id="own" data-no-draft placeholder="${L('Bu kelimeyle bir cümle yaz…', 'Write a sentence with this word…')}" style="min-height:70px;margin-top:8px"></textarea><button class="btn small" id="chk" style="margin-top:8px">${L('Değerlendir', 'Check')}</button><div id="chkOut" style="margin-top:10px"></div></div>
       </div>
       <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" id="skip">${L('Biliyorum, atla', 'I know it, skip')}</button><button class="btn primary" id="next">${L('Kartlara ekle ve devam', 'Add to cards & continue')} ${icon('arrow')}</button></div>`);
     const entry = await lookup(w.word, w.lang);

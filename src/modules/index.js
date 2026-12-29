@@ -21,6 +21,8 @@ export * as aisettings from './aisettings.js';
 export * as appearance from './appearance.js';
 export { explore, practice, learn, knowledge, growth } from './hub.js';
 export * as lessons from './lessons.js';
+export * as plan from './plan.js';
+export * as connections from './connections.js';
 export * as drills from './drills.js';
 export * as about from './about.js';
 export * as la from './la.js';

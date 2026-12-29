@@ -49,6 +49,7 @@
 [data-theme='bronze']   { --brand: #B89A70; }
 [data-theme='terminal'] { --bg: #0A0E13; --surface: #11171F; --ink: #D9E1EA; --accent: #2FB8E0; --accent-ink: #04141B; --ok-c: #3DD68C; --warn-c: #F0B429; --bad-c: #FF6B6B; --shadow-c: #000000; }
 [data-theme='terminal-light'] { --bg: #EEF1F5; --surface: #FFFFFF; --ink: #0E1621; --accent: #0B6E9E; --accent-ink: #FFFFFF; --ok-c: #12805C; --warn-c: #9A6200; --bad-c: #C42B2B; --shadow-c: #0E1621; }
+[data-theme='sepia'] { --bg: #F3EAD7; --surface: #FBF5E8; --ink: #3A2E22; --accent: #8C3B2E; --accent-ink: #FFFFFF; --ok-c: #3E6B3A; --warn-c: #8A5A12; --bad-c: #9E2F25; --shadow-c: #3A2E22; }
 [data-theme='tradermath'] { --bg: #F4EFEC; --surface: #FAF9F7; --ink: #2A2623; --accent: #B11405; --accent-ink: #FFFFFF; --ok-c: #2F7A46; --warn-c: #85560F; --bad-c: #B11405; --shadow-c: #3C281E; }
 [data-theme='ivory']    { --bg: #F7F7F5; --surface: #FFFFFF; --ink: #202124; --accent: #2563EB; --accent-ink: #FFFFFF; --ok-c: #1E8E5A; --warn-c: #B7791F; --bad-c: #C9372C; --shadow-c: #1A1A1A; }
 
@@ -1676,3 +1677,39 @@ body:not(.tabs-on) .mobile-tabs { display: none !important; }
 .hub-card h3 .hc-link { display: inline-flex; align-items: center; min-height: 30px; }
 .hub-card .hc-go { display: inline-flex; align-items: center; min-height: 32px; padding: 0 4px; }
 .hub-top .chip { min-height: 32px; }
+
+/* Sepia reading mode (master brief: dark / light / sepia): warm paper, burgundy-bronze accent, serif headings. */
+[data-theme='sepia'] { --sidebar: #EDE2CB; --surface-2: #F6EEDC; --surface-3: #EEE3CC; --line: #E2D5BB; --line-strong: #CDBD9E; --ink-2: #4E4031; --ink-3: #66574A; --ink-4: #6E5F50; --brand: #8C3B2E; --hover: #EEE3CC; }
+[data-theme='sepia'] h1, [data-theme='sepia'] h2, [data-theme='sepia'] .hub-card h3, [data-theme='sepia'] .prose, [data-theme='sepia'] .reader-text { font-family: var(--serif); }
+[data-theme='sepia'] h1, [data-theme='sepia'] h2 { font-weight: 500; }
+/* v0.8 daily programme + Today additions */
+.pl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); align-items: start; }
+@media (max-width: 1100px) { .pl-grid { grid-template-columns: minmax(0, 1fr); } }
+.pl-block h3 { display: flex; align-items: center; gap: 8px; }
+.pl-step { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r-md); background: var(--surface-2); }
+.pl-step.done { opacity: .7; }
+.pl-step.done .pl-t { text-decoration: line-through; text-decoration-color: var(--ink-4); }
+.pl-t { display: flex; align-items: center; gap: 6px; font-weight: 500; font-size: var(--t-sm); }
+.pl-t svg.i { width: 15px; height: 15px; color: var(--accent-text); flex: none; }
+.pl-check { display: grid; place-items: center; min-width: 32px; min-height: 32px; cursor: pointer; }
+.pl-check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.qod { margin: 0 0 6px; font-family: var(--serif); font-size: var(--t-md); line-height: 1.5; }
+/* v0.8 — timed drill clock */
+.dr-clock{display:flex;align-items:center;gap:10px;margin:6px 0 10px}
+.dr-clock-bar{flex:1;height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.dr-clock-bar>span{display:block;height:100%;background:var(--accent);transition:width .25s linear}
+/* v0.8 — semantic constellation */
+.constel{width:100%;height:auto;max-height:380px;display:block;margin:4px 0 8px}
+.constel .cn-c{font-family:var(--serif,Georgia,serif);font-size:15px;font-weight:600;fill:var(--ink)}
+.constel .cn-t{font-size:12px;fill:var(--ink-2)}
+.constel a:hover .cn-t,.constel a:focus .cn-t{fill:var(--accent);text-decoration:underline}
+.constel .cn-have{fill:var(--ink);font-weight:600}
+.cn-k{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+/* v0.8 — mastery by area */
+.mastery-grid .mrow{display:flex;align-items:center;gap:8px;padding:6px 4px;border-radius:6px;color:inherit;text-decoration:none;font-size:var(--t-sm);min-height:32px}
+.mastery-grid .mrow:hover{background:var(--surface-2,rgba(0,0,0,.04))}
+.mastery-grid .mv{font-variant-numeric:tabular-nums;font-weight:600;min-width:52px;text-align:right}
+.mastery-grid .mv.ok{color:var(--ok)}.mastery-grid .mv.mid{color:var(--warn)}.mastery-grid .mv.low{color:var(--bad)}
+.mastery-grid .ml{min-width:64px}
+@media (max-width:520px){.mastery-grid .ml{display:none}}
+.mastery-grid .mrow>.tiny{white-space:nowrap}

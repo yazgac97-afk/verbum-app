@@ -5,6 +5,10 @@ import { learnState, STATE_LABEL } from '../srs/srs.js';
 import { progressBar, icon } from '../ui/components.js';
 import { LOWNDES } from '../data/masterclass-lowndes.js';
 import { YES } from '../data/masterclass-yes.js';
+import { TRACKS } from '../data/lessons.js';
+import { DRILLS } from './drills.js';
+import { GAMES } from './gym.js';
+import { kvGet } from '../core/db.js';
 
 // 16 · PROGRESS & ANALYTICS — computed only from your own records. No population comparisons,
 // no "intelligence scores".
@@ -43,6 +47,16 @@ export async function render(el, params = {}) {
   // Weekly reviews bars (last 12 weeks)
   const weeks = Array.from({ length: 12 }, (_, i) => { const end = Date.now() - i * 7 * 86400000; const st = end - 7 * 86400000; const r = rev.filter((x) => { const t = new Date(x.at).getTime(); return t > st && t <= end; }); return { n: r.length, ok: r.filter((x) => x.rating >= 3).length }; }).reverse();
   const maxW = Math.max(1, ...weeks.map((w) => w.n));
+  // v0.8 — mastery by area (master brief §XVI): lessons, drill modules, gym game types. Only own records;
+  // fewer than 3 attempts shows “not enough data” instead of a percentage.
+  const lessonsDone = (await kvGet('lessons:done', {})) || {};
+  const lessonRows = TRACKS.map((t) => { const ds = t.lessons.map((l) => lessonsDone[t.id + '.' + l.id]).filter(Boolean); const sc = ds.length ? Math.round((100 * ds.reduce((a, d) => a + d.score / Math.max(1, d.of), 0)) / ds.length) : null; return { title: L(...t.t), n: ds.length, of: t.lessons.length, sc, href: '#/lessons/' + t.id }; });
+  const drillSes = ses.filter((x) => x.kind === 'drill' && inR(x.at));
+  const drillRows = DRILLS.map((d) => { const xs = drillSes.filter((x) => x.module === d.id).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5); return { title: L(...d.t), n: xs.length, sc: xs.length >= 3 ? Math.round(xs.reduce((a, x) => a + x.score, 0) / xs.length) : null, href: '#/drills/' + d.id }; }).filter((r) => r.n);
+  const gymTot = {}; ses.filter((x) => x.kind === 'gym' && inR(x.at) && x.perType).forEach((x) => Object.entries(x.perType).forEach(([k, [ok, n]]) => { const g = (gymTot[k] ||= [0, 0]); g[0] += ok; g[1] += n; }));
+  const gymRows = GAMES.filter(([id]) => gymTot[id]).map(([id, tr, en]) => ({ title: L(tr, en), n: gymTot[id][1], sc: gymTot[id][1] >= 3 ? Math.round((100 * gymTot[id][0]) / gymTot[id][1]) : null, href: '#/gym/play/mixed/' + id }));
+  const level = (sc) => (sc == null ? '' : sc >= 80 ? L('ustalık', 'mastery') : sc >= 60 ? L('gelişiyor', 'developing') : L('çalışılmalı', 'needs work'));
+  const mrow = (r, unit) => html`<a class="mrow" href="${r.href}"><span class="grow">${r.title}</span><span class="tiny muted">${r.of ? `${r.n}/${r.of}` : `${r.n} ${unit}`}</span><span class="mv ${r.sc == null ? '' : r.sc >= 80 ? 'ok' : r.sc >= 60 ? 'mid' : 'low'}">${r.of && !r.n ? '—' : r.sc == null ? L('veri az', 'too few') : r.sc + '%'}</span><span class="tiny muted ml">${r.of && !r.n ? L('başlanmadı', 'not started') : level(r.sc)}</span></a>`;
   const weakest = cards.filter((c) => c.fsrs.lapses > 0).sort((a, b) => b.fsrs.lapses - a.fsrs.lapses).slice(0, 10);
   el.innerHTML = String(html`
     <div class="hero"><h1>${L('İlerleme', 'Progress & Analytics')}</h1><p class="lede">${L('Yalnızca senin kayıtlarından hesaplanır.', 'Computed only from your own records.')}</p><a class="btn sm" href="#/progress/report" style="margin-top:8px">${icon('chart')}${L('Haftalık rapor', 'Weekly report')}</a></div>
@@ -76,6 +90,12 @@ export async function render(el, params = {}) {
         <div class="row between"><span>${L('Konuşma görevleri', 'Speaking exercises')}</span><strong>${ses.filter((s) => s.kind === 'speaking').length}</strong></div>
         <div class="row between"><span>${L('Konuşma simülasyonları', 'Conversation simulations')}</span><strong>${ses.filter((s) => s.kind === 'conversation').length}</strong></div>
         <div class="row between"><span>${L('Pratik salonu oturumları', 'Gym sessions')}</span><strong>${ses.filter((s) => s.kind === 'gym').length}</strong></div></div></div>
+    </div>
+    <div class="section-title"><h3>${L('Alan bazında ustalık', 'Mastery by area')}</h3>${info(L('Dersler: tamamlanan dersler ve ortalama “kendini dene” puanı. Egzersizler: modül başına son 5 setin ortalaması. Pratik Salonu: oyun türü başına doğru oranı (v0.8 ve sonrası oturumlar). En az 3 deneme yoksa yüzde gösterilmez. ≥80% ustalık, 60–79% gelişiyor.', 'Lessons: completed lessons and average self-test score. Drills: mean of the last 5 sets per module. Gym: accuracy per game type (sessions from v0.8 on). No percentage below 3 attempts. ≥80% mastery, 60–79% developing.'))}</div>
+    <div class="grid g3 mastery-grid">
+      <div class="card"><div class="caps">${L('Dersler', 'Lessons')}</div><div class="stack" style="margin-top:8px;gap:2px">${lessonRows.map((r) => mrow({ ...r, sc: r.n ? r.sc : null }))}</div></div>
+      <div class="card"><div class="caps">${L('AI egzersizleri', 'AI drills')} · ${rangeLabel}</div>${drillRows.length ? html`<div class="stack" style="margin-top:8px;gap:2px">${drillRows.map((r) => mrow(r, L('set', 'sets')))}</div>` : html`<p class="small muted">${L('Bu dönemde egzersiz seti yok.', 'No drill sets in this period.')} <a href="#/drills">${L('Egzersizler', 'Drills')} →</a></p>`}</div>
+      <div class="card"><div class="caps">${L('Pratik Salonu', 'Practice Gym')} · ${rangeLabel}</div>${gymRows.length ? html`<div class="stack" style="margin-top:8px;gap:2px">${gymRows.map((r) => mrow(r, L('soru', 'questions')))}</div>` : html`<p class="small muted">${L('Bu dönemde oyun türü kaydı yok.', 'No game-type records in this period.')} <a href="#/gym">${L('Salon', 'Gym')} →</a></p>`}</div>
     </div>
     <div class="section-title"><h3>${L('Zayıf noktalar', 'Weak spots')}</h3></div>
     <div class="card">${weakest.length ? weakest.map((c) => html`<div class="list-row"><span class="grow">${c.front}</span><span class="badge bad">${c.fsrs.lapses} ${L('unutma', 'lapses')}</span></div>`) : html`<span class="muted small">${L('Henüz yok.', 'None yet.')}</span>`}

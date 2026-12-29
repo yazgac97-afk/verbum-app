@@ -347,7 +347,7 @@ with sync_playwright() as p:
     check('US review: Space flips, 3 grades, progress saved', flipped and rev1 == rev0 + 1, (flipped, rev0, rev1))
     # themes
     pg.click('#themeBtn'); pg.wait_for_timeout(600)
-    check('US palette button opens Appearance', pg.evaluate("location.hash") == '#/appearance' and pg.locator('.theme-card').count() == 10)
+    check('US palette button opens Appearance', pg.evaluate("location.hash") == '#/appearance' and pg.locator('.theme-card').count() == 11)
     themes = []
     for th in ('graphite', 'amoled', 'navy', 'forest', 'bronze', 'obsidian', 'terminal', 'terminal-light', 'ivory'):
         pg.click(f'[data-theme-id="{th}"]'); pg.wait_for_timeout(250); themes.append(pg.get_attribute('html', 'data-theme'))

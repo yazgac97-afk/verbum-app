@@ -18,7 +18,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox']); pg = b.new_page(); pg.goto(APP); pg.wait_for_timeout(800)
     for contrast in ('normal', 'high'):
         pg.evaluate(f"document.documentElement.dataset.contrast='{contrast}'")
-        for th in ('graphite', 'amoled', 'navy', 'forest', 'bronze', 'ivory', 'obsidian', 'terminal', 'terminal-light', 'terminal:amber', 'terminal:green', 'terminal-light:amber', 'terminal-light:green'):
+        for th in ('graphite', 'amoled', 'navy', 'forest', 'bronze', 'ivory', 'obsidian', 'terminal', 'terminal-light', 'terminal:amber', 'terminal:green', 'terminal-light:amber', 'terminal-light:green', 'tradermath', 'sepia'):
             base, _, acc = th.partition(':')
             pg.evaluate(f"document.documentElement.dataset.termAccent='{acc or 'cyan'}'")
             c = pg.evaluate(JS, base)

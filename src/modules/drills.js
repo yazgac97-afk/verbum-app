@@ -45,6 +45,9 @@ export const DRILLS = [
     topic: 'recall of the learner’s own saved words (given in MY WORDS): new natural context sentences, meaning choice, fill-in' },
   { id: 'etym', icon: 'tree', t: ['Köken okuma', 'Reading origins'], d: ['Sözlüğünde kayıtlı kökenlerden sorular; AI yalnızca kayıtlı kaynak metni kullanır.', 'Questions from origins saved in your Lexicon; the AI uses only the saved source text.'], types: ['mc'], langs: ['auto'], tracks: ['etym'], needsLex: true,
     topic: 'word origins — ONLY facts stated in SOURCE (the learner’s saved dictionary entries); roots, borrowing path, related words; never add origins not in SOURCE' },
+  // v0.8 — master brief §XII “conversational agility”: a timed reply under light pressure, graded by AI.
+  { id: 'agility', icon: 'bolt', t: ['Sohbet çevikliği', 'Conversational agility'], d: ['Beklenmedik bir söze 45 saniyede kısa, yerinde ve zarif bir cevap ver; süre bitince cevap otomatik gönderilir.', 'Answer an unexpected line in 45 seconds — short, apt and graceful; the answer is submitted automatically when time is up.'], types: ['rewrite'], langs: ['tr', 'en'], tracks: ['speak'], timed: 45,
+    topic: 'conversational agility: each item is ONE line someone says to the learner in a realistic situation (an unexpected question, a mild provocation, a compliment, an awkward silence, a topic change, a request to summarise, a sharp follow-up in a meeting); the learner must reply in 1–2 sentences. Put the situation in brackets first, then the line in quotes. Criteria: brief, relevant, keeps the conversation going, calm and courteous; model: one strong reply' },
 ];
 const DRILL = Object.fromEntries(DRILLS.map((d) => [d.id, d]));
 
@@ -261,7 +264,7 @@ function player(el, mod, p, items, meta = {}) {
     el.innerHTML = String(html`<div class="dr-play">
       <div class="dr-top"><a class="btn ghost sm" href="${mod.lessonKey ? '#/drills/lesson/' + mod.lessonKey : '#/drills/' + mod.id}" id="drQuit">${icon('x')}${L('Bitir', 'Quit')}</a><b class="grow">${T(mod.t)}</b><span class="small muted">${i + 1}/${items.length} · ✓ ${nOk}</span></div>
       ${progressBar(i / items.length)}
-      <div class="card dr-item" data-type="${it.type}">
+      <div class="card dr-item" data-type="${it.type}" data-no-draft>
         <div class="eyebrow">${T(TYPES[it.type])}${it.src === 'local' ? ' · ' + L('yerel', 'local') : ''}</div>
         <div class="dr-q">${raw(md(it.prompt))}</div>
         ${it.type === 'mc' ? html`<div class="stack" style="gap:6px">${it.options.map((o, k) => html`<button class="option" data-k="${k}"><span class="key">${k + 1}</span><span>${o}</span></button>`)}</div>` : ''}
@@ -275,6 +278,22 @@ function player(el, mod, p, items, meta = {}) {
     if (it.type === 'mc') $$('.option', el).forEach((b) => (b.onclick = () => answer(+b.dataset.k)));
     if (it.type === 'cloze') { $('#drIn', el).focus(); $('.dr-cloze', el).onsubmit = (e) => { e.preventDefault(); const v = $('#drIn', el).value.trim(); if (v) answer(v); }; }
     if (it.type === 'rewrite') { $('#drIn', el).focus(); $('#drGrade', el).onclick = () => { const v = $('#drIn', el).value.trim(); if (v) gradeRewrite(v); }; }
+    if (it.type === 'rewrite' && mod.timed && r.ok == null) startClock();
+  };
+  // Timed items (agility): a visible countdown; at zero the current text is submitted as it is.
+  let clock = null;
+  const stopClock = () => { clearInterval(clock); clock = null; };
+  const startClock = () => {
+    stopClock(); const end = Date.now() + mod.timed * 1000; const at = i;
+    const box = document.createElement('div'); box.className = 'dr-clock'; box.setAttribute('role', 'timer'); box.setAttribute('aria-live', 'off');
+    $('.dr-item .eyebrow', el)?.after(box);
+    const tickFn = () => {
+      if (!el.isConnected || at !== i || res[at].given != null) return stopClock();
+      const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      box.innerHTML = String(html`<span class="timer ${left <= 10 ? 'low' : ''}">${left}s</span><span class="dr-clock-bar"><span style="width:${(100 * left) / mod.timed}%"></span></span>`);
+      if (left <= 0) { stopClock(); const v = $('#drIn', el)?.value.trim(); if (v) gradeRewrite(v); else { res[at].given = ''; res[at].ok = false; $('#drIn', el).disabled = true; $('#drGrade', el).disabled = true; feedback(false, html`<div class="small">${L('Süre doldu, cevap yazılmadı.', 'Time ran out with no answer.')}</div><div class="card small" style="margin:8px 0"><b>${L('Örnek cevap', 'Model answer')}:</b> ${items[at].model}</div>`); } }
+    };
+    tickFn(); clock = setInterval(tickFn, 250);
   };
   const keys = (e) => {
     if (!el.isConnected) { document.removeEventListener('keydown', keys); return; }
@@ -313,6 +332,7 @@ function player(el, mod, p, items, meta = {}) {
     if (!r.ok && LANG_ACADEMIES.includes(it.lang)) Promise.resolve().then(() => recordMistake(it.lang, 'drill', it.prompt.slice(0, 160), `${typeof given === 'number' ? it.options[given] : given} → ${it.type === 'mc' ? it.options[it.answer] : it.answer}`)).catch(() => {});
   };
   const gradeRewrite = async (text) => {
+    stopClock();
     const it = items[i], r = res[i];
     r.given = text; $('#drIn', el).disabled = true; $('#drGrade', el).disabled = true;
     const fbWait = $('#drFb', el); fbWait.hidden = false; fbWait.innerHTML = String(spinner(L('Değerlendiriliyor…', 'Evaluating…')));
@@ -322,7 +342,7 @@ function player(el, mod, p, items, meta = {}) {
       return;
     }
     try {
-      const g = await aiJSON({ system: `You grade one exercise answer for VERBUM. Be fair, specific and brief. Reply in ${state.settings.lang === 'tr' ? 'Turkish' : 'English'} (keep target-language text as is).
+      const g = await aiJSON({ system: `You grade one exercise answer for VERBUM.${mod.timed ? ' This was a timed conversational reply: reward brevity, relevance and poise; do not penalise small typos.' : ''} Be fair, specific and brief. Reply in ${state.settings.lang === 'tr' ? 'Turkish' : 'English'} (keep target-language text as is).
 JSON: {"score":0-10,"good":["…"],"improve":["…"],"better":"an improved version of the learner's answer (keep their idea)"}
 Score 7+ means the answer meets the task. Judge meaning, grammar and naturalness; do not invent facts.`, prompt: `TASK: ${it.prompt}\nCRITERIA: ${(it.criteria || []).join('; ')}\nMODEL ANSWER (one possibility): ${it.model}\nLEARNER ANSWER: ${text}`, maxTokens: 700, feature: 'drill-grade' });
       const sc = Math.max(0, Math.min(10, Math.round(Number(g.score) || 0)));
@@ -339,7 +359,7 @@ Score 7+ means the answer meets the task. Judge meaning, grammar and naturalness
   };
   const nextQ = () => { if (i + 1 < items.length) { i++; draw(); window.scrollTo(0, 0); } else finish(); };
   const finish = async () => {
-    document.removeEventListener('keydown', keys); setActions({});
+    document.removeEventListener('keydown', keys); setActions({}); stopClock();
     const n = items.length, correct = res.filter((r) => r.ok).length, score = Math.round((100 * correct) / n);
     const s = { id: uid('drill'), kind: 'drill', module: mod.id, lessonKey: mod.lessonKey || undefined, title: T(mod.t), at: new Date().toISOString(), score, n, correct, secs: Math.round((Date.now() - t0) / 1000), src: items[0]?.src || 'ai', settings: { n: p.n, level: p.level, type: p.type, lang: p.lang, dir: p.dir }, retryOf: meta.retryOf, items: items.map((it, k) => ({ ...it, given: res[k].given, ok: res[k].ok, hinted: res[k].hinted, score: res[k].score })) };
     await db.put('sessions', s);

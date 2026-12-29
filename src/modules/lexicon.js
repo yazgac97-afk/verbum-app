@@ -104,7 +104,7 @@ function notFound(entry, word, lang) {
       <div class="row" style="margin-top:10px;gap:8px">${net ? html`<button class="btn sm" id="retry">${icon('refresh')}${L('Tekrar dene', 'Retry')}</button>` : ''}<button class="btn sm ghost" id="askAI">${icon('spark')}${L('AI’a sor (doğrulanmamış)', 'Ask AI (unverified)')}</button></div></div></div><div id="aiOut" style="margin-top:12px"></div>`;
 }
 
-const TOC = () => [['meanings', L('Anlamlar', 'Meanings')], ['examples', L('Örnekler', 'Examples')], ['synonyms', L('Eş anlamlılar', 'Synonyms')], ['collocations', L('Eşdizimler', 'Collocations')], ['usage', L('Kullanım', 'Usage')], ['register', L('Kayıt', 'Register')], ['family', L('Aile', 'Family')], ['etymology', L('Köken', 'Etymology')], ['historical', L('Tarih', 'History')], ['ai', 'AI'], ['practice', L('Pratik', 'Practice')], ['notes', L('Notlar', 'Notes')]];
+const TOC = () => [['meanings', L('Anlamlar', 'Meanings')], ['examples', L('Örnekler', 'Examples')], ['synonyms', L('Eş anlamlılar', 'Synonyms')], ['constellation', L('Takımyıldız', 'Constellation')], ['collocations', L('Eşdizimler', 'Collocations')], ['usage', L('Kullanım', 'Usage')], ['register', L('Kayıt', 'Register')], ['family', L('Aile', 'Family')], ['etymology', L('Köken', 'Etymology')], ['historical', L('Tarih', 'History')], ['ai', 'AI'], ['practice', L('Pratik', 'Practice')], ['notes', L('Notlar', 'Notes')]];
 const CONTEXTS = () => [['everyday', L('Gündelik konuşma', 'Everyday conversation')], ['professional', L('Profesyonel', 'Professional')], ['diplomatic', L('Diplomatik', 'Diplomatic')], ['literary', L('Edebî', 'Literary')], ['academic', L('Akademik', 'Academic')], ['financial', L('Finansal', 'Financial')], ['philosophical', L('Felsefi', 'Philosophical')]];
 
 function signature(entry, sum, card) {
@@ -157,6 +157,7 @@ function signature(entry, sum, card) {
     ${acc('usage', L('Kullanım farkları', 'Usage differences'), null, aiBox('precision', L('Yakın eş anlamlılarla karşılaştır', 'Compare with near-synonyms')))}
     ${acc('register', L('Kayıt (üslup düzeyi)', 'Register'), null, aiBox('register', L('Kayıt pusulasını oluştur', 'Build the register compass')))}
     ${family.length ? acc('family', L('Kelime ailesi', 'Word family'), family.length, chips(family)) : ''}
+    ${sum.synonyms.length + sum.antonyms.length + family.length >= 2 ? acc('constellation', L('Anlam takımyıldızı', 'Semantic constellation'), null, constellationView(title, sum, family, lang)) : ''}
     <div class="acc-group">${L('Köken ve tarih', 'Origin & history')}</div>
     ${acc('etymology', L('Köken', 'Etymology'), null, ety ? html`${anatomyView(ety.parts)}${chainView(title, lang, ety)}<p class="serif" style="margin-top:12px">${ety.text}</p><div class="row between" style="margin-top:10px"><span class="tiny muted">${srcBadge('DICT')} Wiktionary · CC BY-SA 4.0</span><a class="btn sm" href="#/atlas/${encodeURIComponent(entry.word)}/${lang}">${icon('tree')}${L('Atlas’ta aç', 'Open in Atlas')}</a></div>` : html`<p class="small muted">${sum.tdkOrigin ? L('TDK kökeni: ', 'TDK origin: ') + sum.tdkOrigin + '. ' : ''}${L('Kaynakta ayrıntılı köken kaydı yok. Köken asla uydurulmaz.', 'The source has no detailed etymology record. Origins are never invented.')}</p>`, !!ety)}
     ${sum.ota.length || sum.tdkOrigin || histEx.length ? acc('historical', L('Tarihî bilgiler', 'Historical notes'), null, html`${sum.ota.length ? html`<p>${L('Osmanlıca yazım', 'Ottoman spelling')}: <span class="arabic">${sum.ota.join(' · ')}</span> <span class="tiny muted">(Wiktionary)</span></p>` : ''}${sum.tdkOrigin ? html`<p>${L('Köken dili (TDK)', 'Source language (TDK)')}: ${sum.tdkOrigin}</p>` : ''}${histEx.length ? html`<div class="eyebrow" style="margin:10px 0 6px">${L('Yazarlardan örnekler (TDK)', 'Examples from authors (TDK)')}</div><ul class="stack" style="padding-left:18px">${histEx.slice(0, 6).map((e) => html`<li class="serif"><em>${e.text}</em> <span class="tiny muted">— ${e.author}</span></li>`)}</ul>` : ''}`) : ''}
@@ -178,7 +179,27 @@ function signature(entry, sum, card) {
   </aside></div>`;
 }
 
+// v0.8 — Semantic constellation (master brief signature feature): meaning neighbours from the
+// dictionary entry itself. Explicitly NOT etymology — semantic closeness says nothing about shared origin.
+function constellationView(title, sum, family, lang) {
+  const groups = [['syn', sum.synonyms.slice(0, 8), L('eş anlam', 'synonym')], ['ant', sum.antonyms.slice(0, 5), L('zıt', 'antonym')], ['fam', family.slice(0, 7), L('aile', 'family')]];
+  const nodes = []; const W = 560, H = 360, cx = W / 2, cy = H / 2;
+  const total = groups.reduce((a, g) => a + g[1].length, 0) || 1; let k = 0;
+  groups.forEach(([g, arr]) => arr.forEach((w) => { const a = (2 * Math.PI * k++) / total - Math.PI / 2; const r = g === 'ant' ? 150 : g === 'fam' ? 125 : 105; nodes.push({ g, w, x: cx + r * Math.cos(a) * 1.45, y: cy + r * Math.sin(a) * 0.95 }); }));
+  const col = { syn: 'var(--accent)', ant: '#3f6fa0', fam: 'var(--ink-3, #888)' };
+  return html`<p class="small ink2" style="margin-top:0">${L('Sözlük kaydındaki anlam komşuları. Bu bir anlam haritasıdır, köken haritası değil: yakın anlam ortak köken demek değildir.', 'Meaning neighbours from the dictionary entry. This is a map of meaning, not of origin: closeness in meaning does not imply shared etymology.')}</p>
+    <svg class="constel" viewBox="0 0 ${W} ${H}" role="img" aria-label="${L('Anlam takımyıldızı', 'Semantic constellation')}: ${title}">
+      ${nodes.map((n) => html`<line x1="${cx}" y1="${cy}" x2="${n.x}" y2="${n.y}" stroke="${col[n.g]}" stroke-opacity=".35" stroke-width="1.2" stroke-dasharray="${n.g === 'ant' ? '4 4' : 'none'}"/>`)}
+      <circle cx="${cx}" cy="${cy}" r="34" fill="var(--surface, #fff)"/><circle cx="${cx}" cy="${cy}" r="34" fill="var(--accent)" fill-opacity=".14" stroke="var(--accent)"/><text x="${cx}" y="${cy + 5}" text-anchor="middle" class="cn-c">${title}</text>
+      ${nodes.map((n) => html`<a href="#/lexicon/${encodeURIComponent(n.w)}/${lang}" data-cw="${n.w}"><circle cx="${n.x}" cy="${n.y}" r="5" fill="${col[n.g]}"/><text x="${n.x}" y="${n.y - 9}" text-anchor="middle" class="cn-t">${n.w}</text></a>`)}
+    </svg>
+    <div class="row tiny muted" style="gap:14px;flex-wrap:wrap"><span><span class="cn-k" style="background:var(--accent)"></span>${L('eş anlamlı', 'synonym')}</span><span><span class="cn-k" style="background:#3f6fa0"></span>${L('zıt anlamlı (kesik çizgi)', 'antonym (dashed)')}</span><span><span class="cn-k" style="background:var(--ink-3, #888)"></span>${L('kelime ailesi', 'word family')}</span><span>★ ${L('kartlarında', 'in your cards')}</span><span>${L('Kaynak', 'Source')}: Wiktionary</span></div>
+    <a class="btn sm" style="margin-top:8px" href="#/connections/${encodeURIComponent(title)}/${lang}">${icon('layers')}${L('Bilgi bağlantılarını aç', 'Open knowledge connections')}</a>`;
+}
+
 function wire(res, entry, sum, word, lang) {
+  // Mark constellation stars that are already in the user's cards.
+  if (res.querySelector('.constel')) db.all('cards').then((cs) => { const have = new Set(cs.map((c) => String(c.front || '').toLocaleLowerCase())); res.querySelectorAll('.constel [data-cw]').forEach((a) => { if (have.has(a.dataset.cw.toLocaleLowerCase())) { const t = a.querySelector('text'); t.textContent = '★ ' + t.textContent; t.classList.add('cn-have'); } }); }).catch(() => {});
   res.querySelector('#retry')?.addEventListener('click', async () => { await lookup(word, lang, { force: true }); globalThis.verbumRefresh(); });
   res.querySelector('[data-act="speak"]')?.addEventListener('click', () => speak(entry.word, lang));
   res.querySelector('[data-act="slow"]')?.addEventListener('click', () => speak(entry.word, lang, { rate: 0.6 }));

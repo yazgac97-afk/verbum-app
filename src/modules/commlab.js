@@ -4,7 +4,7 @@ import { configureAI } from './shared.js';
 import { L, toast, setContext } from '../core/state.js';
 import { icon } from '../ui/components.js';
 import { SCENARIOS } from '../data/curriculum.js';
-import { roleplay, MODES } from './roleplay.js';
+import { roleplay, MODES, STYLES } from './roleplay.js';
 import { runAI } from './shared.js';
 
 // 07 · COMMUNICATION LAB — scenario library + adaptive AI characters + conversation rehearsal.
@@ -24,18 +24,20 @@ export async function render(el, params) {
 }
 
 const CATS = [['all', 'Tümü', 'All'], ['social', 'Sosyal', 'Social'], ['professional', 'Profesyonel', 'Professional'], ['difficult', 'Zor konuşmalar', 'Difficult conversations'], ['intellectual', 'Fikir tartışması', 'Ideas & debate']];
-const CAT_OF = { 'first-meeting': 'social', 'small-talk': 'social', humour: 'social', group: 'social', networking: 'professional', interview: 'professional', negotiation: 'professional', difficult: 'difficult', disagreement: 'difficult', refusal: 'difficult', 'hard-question': 'difficult', intellectual: 'intellectual' };
+const CAT_OF = { 'first-meeting': 'social', 'small-talk': 'social', humour: 'social', group: 'social', networking: 'professional', interview: 'professional', negotiation: 'professional', difficult: 'difficult', disagreement: 'difficult', refusal: 'difficult', 'hard-question': 'difficult', intellectual: 'intellectual', business: 'professional', social: 'social', presentation: 'professional', conflict: 'difficult', listening: 'social', rapport: 'professional', introduction: 'professional' };
 
 function brief(el, s) {
+  globalThis.verbumCrumb?.(L(s.tr, s.en));
   setContext({ label: L('İletişim Laboratuvarı', 'Communication Lab') + ' · ' + L(s.tr, s.en), lesson: L(s.tr, s.en), lessonText: `${L(s.bgTr, s.bgEn)}\n${L(s.goalTr, s.goalEn)}` });
   el.innerHTML = String(html`<a class="btn ghost small" href="#/commlab">${icon('back')}${L('Laboratuvar', 'Lab')}</a>
     <div class="hero"><h1>${L(s.tr, s.en)}</h1></div>
     <div class="card"><p>${L(s.bgTr, s.bgEn)}</p><p><strong>${L('Hedef:', 'Objective:')}</strong> ${L(s.goalTr, s.goalEn)}</p><p><strong>${L('Karşındaki:', 'Interlocutor:')}</strong> ${L(s.who.tr, s.who.en)}</p>
       <label class="field"><span>${L('Zorluk modu', 'Difficulty mode')}</span><select class="input" id="mode">${MODES.map((m) => html`<option value="${m[0]}" ${m[0] === 'professional' ? 'selected' : ''}>${L(m[1], m[2])}</option>`)}</select></label>
+      <label class="field"><span>${L('Karşı tarafın iletişim tarzı', 'Interlocutor style')}</span><select class="input" id="style">${STYLES.map((m) => html`<option value="${m[0]}">${L(m[1], m[2])}</option>`)}</select></label>
       <label class="field"><span>${L('Kendi ayrıntın (isteğe bağlı)', 'Your own detail (optional)')}</span><input class="input" id="twist" placeholder="${L('Örn: karşımdaki kişi rakip bir şirkette çalışıyor', 'E.g. the other person works for a competitor')}"></label>
       <p class="tiny muted">${L('Karakter yalnızca senin yazdıklarına tepki verir; ipucunu konuşma sırasında istediğinde alırsın.', 'The character only reacts to what you write; ask for a hint whenever you want one during the conversation.')}</p>
       <button class="btn primary" id="go">${icon('chat')}${L('Konuşmayı başlat', 'Start the conversation')}</button></div>`);
-  $('#go', el).onclick = () => { const m = $('#mode', el).value, tw = $('#twist', el).value.trim(); const sc = tw ? { ...s, bgTr: s.bgTr + ' ' + tw, bgEn: s.bgEn + ' ' + tw } : s; roleplay(el, { scenario: sc, modeId: m }); };
+  $('#go', el).onclick = () => { const m = $('#mode', el).value, tw = $('#twist', el).value.trim(); const sc = tw ? { ...s, bgTr: s.bgTr + ' ' + tw, bgEn: s.bgEn + ' ' + tw } : s; roleplay(el, { scenario: sc, modeId: m, styleId: $('#style', el).value }); };
 }
 
 function rehearse(el) {
@@ -49,7 +51,7 @@ function rehearse(el) {
         <label class="field"><span>${L('Hedefin', 'Your objective')}</span><input class="input" id="goal"></label>
         <label class="field"><span>${L('Kırmızı çizgilerin / vazgeçemeyeceklerin', 'Your red lines')}</span><input class="input" id="lines"></label>
         <label class="field"><span>${L('En çok korktuğun itiraz', 'The objection you fear most')}</span><input class="input" id="fear"></label></div>
-      <label class="field"><span>${L('Prova modu', 'Rehearsal mode')}</span><select class="input" id="mode">${MODES.map((m) => html`<option value="${m[0]}" ${m[0] === 'professional' ? 'selected' : ''}>${L(m[1], m[2])}</option>`)}</select></label>
+      <div class="grid g2" style="gap:var(--s-3)"><label class="field"><span>${L('Prova modu', 'Rehearsal mode')}</span><select class="input" id="mode">${MODES.map((m) => html`<option value="${m[0]}" ${m[0] === 'professional' ? 'selected' : ''}>${L(m[1], m[2])}</option>`)}</select></label><label class="field"><span>${L('Karşı tarafın iletişim tarzı', 'Interlocutor style')}</span><select class="input" id="style">${STYLES.map((m) => html`<option value="${m[0]}">${L(m[1], m[2])}</option>`)}</select></label></div>
       <div class="notice">${icon('info')}<div class="small">${L(`Yazdıkların hazırlık ve prova için ${prov} sağlayıcısına gönderilir. Gizli isim, rakam ve kurum adlarını takma adlarla değiştirmeni öneririz.`, `What you write is sent to ${prov} for the brief and the rehearsal. Consider replacing confidential names, figures and organisations with placeholders.`)}
         <label class="row" style="gap:8px;margin-top:6px;align-items:center"><input type="checkbox" id="consent"> <span>${L('Bu bilgilerin AI sağlayıcısına gönderilmesini onaylıyorum.', 'I agree to send these details to the AI provider.')}</span></label></div></div>
       <div class="row" style="flex-wrap:wrap"><button class="btn" id="prep">${L('Hazırlık notu', 'Preparation brief')}</button><button class="btn primary" id="go">${icon('chat')}${L('Provaya başla', 'Start rehearsal')}</button></div></div>
@@ -66,5 +68,5 @@ function rehearse(el) {
     return s;
   };
   $('#prep', el).onclick = async () => { const s = await ready(); if (!s) return; const o = $('#o', el); o.style.display = ''; runAI(o, { system: 'You are VERBUM\'s Conversation Coach.', prompt: `Prepare me for this conversation. Situation: ${s.bgTr}. Other side: ${s.who.tr || 'not specified'}. Objective: ${s.goalTr || 'not specified'}. ${s.extra}\nGive, under clear headings: likely concerns and interests of the other side; 3 opening lines; key questions to ask; likely objections (start with the feared one if given) with calm responses; where my red lines are at risk and how to hold them; what a good outcome looks like. Do not invent facts about real people or organisations.` }); };
-  $('#go', el).onclick = async () => { const s = await ready(); if (!s) return; if (s.extra) s.bgTr = s.bgEn = s.bgTr + ' (' + s.extra + ')'; roleplay($('#rp', el), { scenario: s, modeId: $('#mode', el).value, exportable: true }); $('#rp', el).scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+  $('#go', el).onclick = async () => { const s = await ready(); if (!s) return; if (s.extra) s.bgTr = s.bgEn = s.bgTr + ' (' + s.extra + ')'; roleplay($('#rp', el), { scenario: s, modeId: $('#mode', el).value, styleId: $('#style', el).value, exportable: true }); $('#rp', el).scrollIntoView({ block: 'start', behavior: 'smooth' }); };
 }

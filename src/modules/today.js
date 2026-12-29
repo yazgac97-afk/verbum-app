@@ -5,6 +5,8 @@ import { TR_LISTS, EN_LISTS } from '../data/wordlists.js';
 import { DEVICES, SPEAKING_TOPICS } from '../data/curriculum.js';
 import { LOWNDES } from '../data/masterclass-lowndes.js';
 import { YES, YES_FAMILIES } from '../data/masterclass-yes.js';
+import { ZARIF } from '../data/zarif.js';
+import { programmeSummary } from './plan.js';
 import { db } from '../core/db.js';
 import { dueCards, learnState } from '../srs/srs.js';
 import { lookup, summarize } from '../lexicon/lookup.js';
@@ -17,8 +19,9 @@ export const SECTION_NAMES = {
   continue: ['Devam et ve önerilenler', 'Continue & recommended'], word: ['Günün kelimeleri', 'Words of the day'], etymology: ['Günün kökeni', 'Etymology of the day'],
   rhetoric: ['Retorik içgörü', 'Rhetoric insight'], challenge: ['İletişim görevi', 'Communication challenge'], review: ['Tekrar kuyruğu', 'Review queue'],
   progress: ['İlerleme', 'Progress'], masterclass: ['Masterclass ilkesi', 'Masterclass principle'],
+  plan: ['Bugünün programı', 'Today’s programme'], sentence: ['Günün zarif cümlesi', 'Elegant sentence of the day'], quote: ['Günün alıntısı', 'Quotation of the day'],
 };
-const SIDE = new Set(['continue', 'review', 'progress']);
+const SIDE = new Set(['continue', 'plan', 'review', 'progress', 'quote']);
 
 export async function dailyPlan(date = new Date()) {
   const key = todayKey(date);
@@ -37,6 +40,7 @@ export async function dailyPlan(date = new Date()) {
     etymology: fresh({ literary: EN_LISTS.literary, intellectual: EN_LISTS.intellectual }).find((x) => x.word !== en[0]?.word),
     device: DEVICES[dayIndex % DEVICES.length], yes: YES[dayIndex % YES.length], lowndes: LOWNDES[dayIndex % LOWNDES.length],
     topic: SPEAKING_TOPICS[state.settings.lang][dayIndex % SPEAKING_TOPICS.tr.length],
+    sentence: ZARIF.filter((z) => z.before && z.after)[dayIndex % ZARIF.filter((z) => z.before && z.after).length], dayIndex,
     newTr: tr.slice(0, n), newEn: en.slice(0, n),
   };
 }
@@ -66,6 +70,10 @@ export async function render(el, params) {
   const order = [...pinned.filter((x) => s.home.order.includes(x)), ...s.home.order.filter((x) => !pinned.includes(x))].filter((x) => !s.home.hidden.includes(x));
   setContext({ label: L('Bugün', 'Today'), word: p.trWord?.word, lang: 'tr' });
 
+  // Quotation of the day: only quotations the user marked as verified (sourced) can be chosen.
+  const verified = (await db.byIndex('notes', 'kind', 'quote')).filter((q) => q.status === 'authentic' && q.text);
+  const qod = verified.length ? verified[p.dayIndex % verified.length] : null;
+  const prog = await programmeSummary().catch(() => null);
   const weak = last30.some((r) => r.rating < 3);
   const recs = [
     due.length ? { href: '#/review', icon: 'repeat', t: L('Tekrar oturumu', 'Review session'), s: L(`${due.length} kart bekliyor`, `${due.length} cards due`) } : null,
@@ -97,6 +105,18 @@ export async function render(el, params) {
     masterclass: () => quick ? '' : html`<section class="panel-card" data-s="masterclass">${head('masterclass', srcBadge('B'))}<div class="body">
       <a class="rec-row" href="#/masterclass/yes/${p.yes.n}"><span class="ic">${icon('star')}</span><span class="grow"><div class="t clamp2" style="white-space:normal">${p.yes.title}</div><div class="s">Yes! · ${L('Bölüm', 'Chapter')} ${p.yes.n} · ${L(...YES_FAMILIES[p.yes.family])}</div></span></a>
       <a class="rec-row" href="#/masterclass/lowndes/${p.lowndes.n}"><span class="ic">${icon('users')}</span><span class="grow"><div class="t clamp2" style="white-space:normal">#${p.lowndes.n} ${p.lowndes.name}</div><div class="s">Lowndes · p. ${p.lowndes.page}</div></span></a></div></section>`,
+    plan: () => prog ? html`<section class="panel-card" data-s="plan">${head('plan', html`<a class="btn ghost sm" href="#/plan">${icon('calendar')}<span>${L('Program', 'Programme')}</span></a>`)}<div class="body">
+      <div class="small muted" style="margin-bottom:6px">${prog.minutes} ${L('dk', 'min')} · ${prog.done}/${prog.total} ${L('adım tamam', 'steps done')}</div>${progressBar(prog.total ? prog.done / prog.total : 0)}
+      ${prog.next ? html`<a class="rec-row" href="${prog.next.href}" style="margin-top:6px"><span class="ic">${icon(prog.next.icon)}</span><span class="grow"><div class="t">${prog.next.t}</div><div class="s">${prog.next.block} · ≈ ${prog.next.mins} ${L('dk', 'min')}</div></span>${icon('chevron')}</a>` : html`<p class="small" style="margin:8px 0 0">${L('Bugünün programı tamam.', 'Today’s programme is done.')}</p>`}</div></section>` : '',
+    sentence: () => p.sentence ? html`<section class="panel-card" data-s="sentence">${head('sentence', srcBadge('A', L('Zarif Türkçe verisi (TDK ile denetlendi)', 'Refined Turkish data (checked against TDK)')))}<div class="body">
+      <div class="small muted">${L('Önce', 'Before')}</div><p style="margin:2px 0 8px">${p.sentence.before}</p>
+      <div class="small muted">${L('Sonra', 'After')}</div><p style="margin:2px 0 8px;font-family:var(--serif);font-size:var(--t-md)">${p.sentence.after}</p>
+      <p class="small ink2" style="margin:0">${p.sentence.tip || ''}</p>
+      <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><a class="btn sm" href="#/zarif/k/${p.sentence.id}">${icon('layers')}<span>${L('Dersi aç', 'Open the lesson')}</span></a><a class="btn ghost sm" href="#/lessons/zarif/connectors">${icon('cap')}<span>${L('Bağlaç dersi', 'Connector lesson')}</span></a></div></div></section>` : '',
+    quote: () => html`<section class="panel-card" data-s="quote">${head('quote', qod ? srcBadge('A', L('Doğrulanmış alıntı', 'Verified quotation')) : '')}<div class="body">
+      ${qod ? html`<blockquote class="qod">“${qod.text}”</blockquote><div class="small">— ${qod.author || '?'}${qod.source ? html`, <span class="muted">${qod.source}</span>` : ''}</div>${qod.original ? html`<div class="tiny muted" style="margin-top:4px">${qod.original}</div>` : ''}
+        <div class="row" style="margin-top:10px"><a class="btn ghost sm" href="#/quotes">${icon('quote')}<span>${L('Alıntılar', 'Quotations')}</span></a></div>`
+        : html`<p class="small muted" style="margin:0">${L('Günün alıntısı yalnızca kaynağıyla doğruladığın alıntılardan seçilir. Alıntılar’da bir alıntıya kaynak ekleyip “Doğrulanmış” işaretle.', 'The quotation of the day is chosen only from quotations you verified with a source. Add a source to a quotation in Quotations and mark it “Verified”.')}</p><div class="row" style="margin-top:8px"><a class="btn sm" href="#/quotes">${icon('quote')}<span>${L('Alıntılara git', 'Go to Quotations')}</span></a></div>`}</div></section>`,
     review: () => html`<section class="panel-card" data-s="review">${head('review', html`<span class="badge ${due.length ? 'b' : ''}">${due.length}</span>`)}<div class="body">
       ${due.length ? html`${due.slice(0, 4).map((c) => html`<div class="queue-row"><span class="grow">${c.front}</span><span class="tiny muted">${c.deck}</span></div>`)}${due.length > 4 ? html`<div class="tiny muted" style="padding:4px 0">+${due.length - 4}</div>` : ''}<a class="btn primary block" href="#/review" style="margin-top:8px">${icon('repeat')}<span>${L('Tekrara başla', 'Start review')}</span></a>`
         : html`<p class="small muted" style="margin:0">${L('Bugün için bekleyen kart yok. Sözlükte bir kelimeyi kaydederek kart ekleyebilirsin.', 'No cards due today. Save a word from the Lexicon to add cards.')}</p>`}</div></section>`,

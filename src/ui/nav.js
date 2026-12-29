@@ -5,12 +5,12 @@
 export const GROUPS = [
   { id: 'learn', hub: 'learn', icon: 'cap', tr: 'Öğren', en: 'Learn', items: ['lessons', 'academy', 'atlas', 'rhetoric', 'eloquence', 'zarif'] },
   { id: 'practise', hub: 'practice', icon: 'dumbbell', tr: 'Pratik', en: 'Practice', items: ['drills', 'gym', 'review', 'commlab', 'persuasion', 'masterclass'] },
-  { id: 'knowledge', hub: 'knowledge', icon: 'library', tr: 'Bilgi', en: 'Knowledge', items: ['lexicon', 'library', 'quotes', 'collections'] },
+  { id: 'knowledge', hub: 'knowledge', icon: 'library', tr: 'Bilgi', en: 'Knowledge', items: ['lexicon', 'library', 'quotes', 'collections', 'connections'] },
   { id: 'growth', hub: 'growth', icon: 'chart', tr: 'İlerleme', en: 'Progress', items: ['progress'], extra: ['report', 'browse', 'drillhist'] },
   { id: 'personal', hub: 'settings', icon: 'gear', tr: 'Ayarlar', en: 'Settings', items: ['settings', 'appearance', 'aisettings'] },
 ];
 // Top-level single links above and below the areas.
-export const TOP = ['today'];
+export const TOP = ['today', 'plan'];
 export const AFTER = ['mentor'];
 
 export const SCREENS = {
@@ -27,6 +27,7 @@ export const SCREENS = {
   lexicon: { icon: 'book', tr: 'Sözlük', en: 'Lexicon', d: ['TR/EN sözlük ve etimoloji', 'TR/EN dictionary and etymology'] },
   library: { icon: 'library', tr: 'Kütüphane', en: 'Library', d: ['Kitapların, okuyucu ve kaynaklı arama', 'Your books, reader and cited search'] },
   quotes: { icon: 'quote', tr: 'Alıntılar', en: 'Quotations', d: ['Alıntılar ve vecizeler', 'Quotations and aphorisms'] },
+  connections: { icon: 'layers', tr: 'Bilgi bağlantıları', en: 'Knowledge connections', d: ['Bir kelime ya da konunun kartlarında, kitaplarında ve derslerde geçtiği yerler', 'Where a word or topic appears in your cards, books and lessons'] },
   collections: { icon: 'folder', tr: 'Koleksiyonlar', en: 'Collections', d: ['Defter, ifadeler, kayıtlar', 'Notebook, phrases, saved items'] },
   mentor: { icon: 'spark', tr: 'AI Koç', en: 'AI Coach', d: ['Etkileşimli koç: sohbet geçmişi, alıştırmalar, öneriler', 'Interactive coach: chat history, drills, suggestions'] },
   review: { icon: 'repeat', tr: 'Tekrar', en: 'Review', d: ['Aralıklı tekrar kartları', 'Spaced-repetition cards'] },
@@ -42,6 +43,7 @@ export const SCREENS = {
   learn: { icon: 'cap', tr: 'Öğren', en: 'Learn', d: ['Dersler, akademi, köken, retorik, üslup', 'Lessons, academy, origins, rhetoric, style'], hub: true },
   knowledge: { icon: 'library', tr: 'Bilgi', en: 'Knowledge', d: ['Sözlük, kitaplar, alıntılar, defter', 'Dictionary, books, quotations, notebook'], hub: true },
   growth: { icon: 'chart', tr: 'İlerleme', en: 'Progress', d: ['Analiz, rapor, kartlar, egzersiz geçmişi', 'Analytics, report, cards, drill history'], hub: true },
+  plan: { icon: 'calendar', tr: 'Günlük program', en: 'Daily programme', d: ['Sabah, öğle, akşam; 5–60 dakika, verine göre', 'Morning, afternoon, evening; 5–60 minutes, from your data'] },
   lessons: { icon: 'layers', tr: 'Dersler', en: 'Lessons', d: ['Derinlemesine anlatım, çözümlü örnek, kendini dene', 'In-depth explanations, worked examples, self-checks'] },
   drills: { icon: 'bolt', tr: 'AI Egzersizleri', en: 'AI Drills', d: ['AI’ın ürettiği puanlı egzersiz modülleri', 'Scored drill modules built by the AI'] },
   about: { icon: 'compass', tr: 'Modül', en: 'Module', d: ['Başlamadan önce, istatistikler, nasıl çalışır', 'Before you start, statistics, how it works'], hub: true },
@@ -52,7 +54,7 @@ export const MOBILE_TABS = [
   { id: 'today', icon: 'sun', tr: 'Bugün', en: 'Today', match: ['today', 'review', 'progress', 'growth', 'settings', 'appearance', 'aisettings'] },
   { id: 'explore', icon: 'compass', tr: 'Keşfet', en: 'Explore', match: ['explore', 'learn', 'lessons', 'academy', 'atlas', 'rhetoric', 'eloquence', 'zarif', 'lexicon'] },
   { id: 'practice', icon: 'dumbbell', tr: 'Pratik', en: 'Practice', match: ['practice', 'drills', 'gym', 'commlab', 'persuasion', 'masterclass'] },
-  { id: 'library', icon: 'library', tr: 'Kütüphane', en: 'Library', match: ['library', 'knowledge', 'quotes', 'collections'] },
+  { id: 'library', icon: 'library', tr: 'Kütüphane', en: 'Library', match: ['library', 'knowledge', 'quotes', 'collections', 'connections'] },
   { id: 'mentor', icon: 'spark', tr: 'AI', en: 'AI', match: ['mentor'] },
 ];
 
@@ -60,7 +62,7 @@ export const HUBS = {
   explore: ['lessons', 'lexicon', 'academy', 'atlas', 'rhetoric', 'eloquence', 'zarif'],
   practice: ['drills', 'gym', 'review', 'commlab', 'persuasion', 'masterclass'],
   learn: ['lessons', 'academy', 'atlas', 'rhetoric', 'eloquence', 'zarif'],
-  knowledge: ['lexicon', 'library', 'quotes', 'collections'],
+  knowledge: ['lexicon', 'library', 'quotes', 'collections', 'connections'],
   growth: ['progress', 'report', 'browse', 'drillhist'],
 };
 

@@ -38,6 +38,10 @@ src/
   modules/lessons.js      #/lessons — lesson reader with self-check and progress
   modules/drills.js       #/drills — AI drill modules (validated sets, AI grading, local sets, history)
   modules/hub.js          #/learn #/practice #/knowledge #/growth (#/explore) card hubs; modules/about.js #/about/<id>
+  modules/plan.js         v0.8 #/plan — adaptive daily programme (5/15/30/60 min, morning/afternoon/evening; kv plan:<day>)
+  modules/connections.js  v0.8 #/connections/<term> — text-match links across cards, notes, quotes, highlights, books, lessons, techniques
+                          (v0.8 also: gym game types/modes + per-type accuracy, commlab interlocutor STYLES, agility drill,
+                          lexicon semantic constellation, progress mastery-by-area, wordlists fransiz/academic + origin check)
   ai/coach.js             AI Koç engine shared by the panel and #/mentor: 12 modes, coach rules, on-device learner
                           snapshot, next-step suggestions, quiz/card/NEXT blocks, ask-inside-an-answer, "Sohbet et"
   ai/client.js            shared AI layer: Anthropic / OpenAI / Gemini / compatible, streaming, usage log, error classes, limits

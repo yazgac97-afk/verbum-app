@@ -87,7 +87,7 @@ with sync_playwright() as p:
     ok('L7 Track page shows the completed badge', pg.locator('[data-lesson="connectors"] .badge.ok').count() == 1)
     # ── Drills: AI set ──
     go(pg, '#/drills', 900)
-    ok('D1 Drill modules listed', pg.locator('[data-drill]').count() == 11)
+    ok('D1 Drill modules listed (12 incl. v0.8 agility)', pg.locator('[data-drill]').count() == 12)
     go(pg, '#/drills/zarif', 900)
     pg.click('[data-seg="n"] [data-v="5"]'); pg.click('#drStart'); pg.wait_for_timeout(1500)
     sysm = CLOG[-1]['system']

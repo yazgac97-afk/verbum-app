@@ -16,17 +16,29 @@ export const MODES = [
   ['improv', 'Doğaçlama', 'Improvisation', 'Introduce one unexpected twist every few turns (new person joins, surprising fact, topic change).'],
 ];
 
-export function roleplay(el, { scenario, modeId = 'professional', strategy = '', grounding = '', onDone, exportable = true }) {
+// Interlocutor communication styles (master brief §XI) — layered on top of the scenario's character.
+export const STYLES = [
+  ['natural', 'Senaryodaki gibi', 'As in the scenario', ''],
+  ['warm', 'Sıcak ve konuşkan', 'Warm and talkative', 'Communication style: warm, expressive, tells small personal stories, appreciates humour and personal interest.'],
+  ['analytical', 'Analitik', 'Analytical', 'Communication style: precise and data-minded; asks for evidence, numbers and definitions; dislikes vague claims.'],
+  ['dominant', 'Baskın', 'Dominant', 'Communication style: direct, decisive, interrupts, steers the conversation and respects people who hold their ground calmly.'],
+  ['reserved', 'Çekingen', 'Reserved', 'Communication style: quiet, gives short answers, opens up only gradually to patient, genuine questions.'],
+  ['sceptical', 'Şüpheci', 'Sceptical', 'Communication style: doubts claims, asks “how do you know?”, warms up only to honest, specific answers.'],
+  ['distracted', 'Dalgın ve aceleci', 'Distracted and hurried', 'Communication style: busy, glances at the phone, loses interest in long answers; rewards brevity.'],
+];
+
+export function roleplay(el, { scenario, modeId = 'professional', styleId = 'natural', strategy = '', grounding = '', onDone, exportable = true }) {
   const lang = state.settings.lang;
   const mode = MODES.find((m) => m[0] === modeId) || MODES[1];
+  const style = STYLES.find((x) => x[0] === styleId) || STYLES[0];
   const history = [];
   const sys = `You are role-playing a character in a conversation-practice simulator. Stay fully in character; never coach during the conversation.
 SCENARIO: ${L(scenario.bgTr, scenario.bgEn)}
 YOUR CHARACTER: ${L(scenario.who.tr, scenario.who.en)}
 DIFFICULTY: ${mode[3]}
-React naturally and specifically to what the user actually says: warm up if they build rapport, cool down if they are pushy, generic or self-centred. Keep replies short (1–4 sentences), like real speech. Speak ${lang === 'tr' ? 'Turkish' : 'English'}. If the user writes [END], reply only with a natural closing line.`;
+${style[3] ? style[3] + '\n' : ''}React naturally and specifically to what the user actually says: warm up if they build rapport, cool down if they are pushy, generic or self-centred. Keep replies short (1–4 sentences), like real speech. Speak ${lang === 'tr' ? 'Turkish' : 'English'}. If the user writes [END], reply only with a natural closing line.`;
   el.innerHTML = String(html`
-    <div class="card"><div class="row between"><div><div class="caps">${L('Senaryo', 'Scenario')} · ${L(mode[1], mode[2])}</div><h3 style="margin-top:4px">${L(scenario.tr, scenario.en)}</h3></div><button class="btn small" id="end">${L('Bitir ve değerlendir', 'End & evaluate')}</button></div>
+    <div class="card"><div class="row between"><div><div class="caps">${L('Senaryo', 'Scenario')} · ${L(mode[1], mode[2])}${style[3] ? ' · ' + L(style[1], style[2]) : ''}</div><h3 style="margin-top:4px">${L(scenario.tr, scenario.en)}</h3></div><button class="btn small" id="end">${L('Bitir ve değerlendir', 'End & evaluate')}</button></div>
       <p class="small ink2">${L(scenario.bgTr, scenario.bgEn)}</p><p class="small"><strong>${L('Hedefin:', 'Your objective:')}</strong> ${L(scenario.goalTr, scenario.goalEn)}</p>
       <p class="small"><strong>${L('Karşındaki:', 'Your interlocutor:')}</strong> ${L(scenario.who.tr, scenario.who.en)}</p>
       ${strategy ? html`<p class="small"><strong>${L('Seçtiğin strateji:', 'Your chosen strategy:')}</strong> ${strategy}</p>` : ''}</div>
@@ -81,11 +93,11 @@ React naturally and specifically to what the user actually says: warm up if they
     ev.innerHTML = '<div class="card" style="margin-top:14px"></div>';
     const text = await runAI(ev.firstChild, {
       system: `You are VERBUM's Conversation Coach. Evaluate the USER only, from the transcript. Never infer personality or honesty. ${grounding ? 'When you name a technique from the user\'s books, use ONLY the techniques listed in GROUNDING and cite them exactly as given (book + number). Do not invent techniques or attribute ideas to the authors that are not in GROUNDING.' : ''}`,
-      prompt: `Objective: ${L(scenario.goalTr, scenario.goalEn)}\n${strategy ? 'Chosen strategy: ' + strategy + '\n' : ''}${grounding ? 'GROUNDING (source-derived techniques the user studied):\n' + grounding + '\n' : ''}\nTRANSCRIPT\n${transcript}\n\nReturn: (1) scores 1–5 with one-line reasons for clarity, appropriateness, listening, rapport, persuasive reasoning; (2) ${grounding ? 'which listed techniques the user actually applied (quote their line) and which would have helped' : 'what worked and what did not, quoting the user\'s lines'}; (3) three better alternative responses to the weakest moment; (4) two reflection questions; (5) one follow-up exercise.`,
+      prompt: `Objective: ${L(scenario.goalTr, scenario.goalEn)}\n${style[3] ? 'Interlocutor style the user had to adapt to: ' + style[2] + '\n' : ''}${strategy ? 'Chosen strategy: ' + strategy + '\n' : ''}${grounding ? 'GROUNDING (source-derived techniques the user studied):\n' + grounding + '\n' : ''}\nTRANSCRIPT\n${transcript}\n\nReturn: (1) scores 1–5 with one-line reasons for clarity, appropriateness, listening, rapport, persuasive reasoning; (2) ${grounding ? 'which listed techniques the user actually applied (quote their line) and which would have helped' : 'what worked and what did not, quoting the user\'s lines'}; (3) three better alternative responses to the weakest moment; (4) two reflection questions; (5) one follow-up exercise.${style[3] ? ' Also say in one line how well the user adapted to the interlocutor\'s style.' : ''}`,
     });
     if (text) {
       feedback = text;
-      await db.put('sessions', { id: uid('ses'), kind: 'conversation', scenario: scenario.id, mode: modeId, at: new Date().toISOString(), transcript, feedback: text });
+      await db.put('sessions', { id: uid('ses'), kind: 'conversation', scenario: scenario.id, mode: modeId, style: styleId, at: new Date().toISOString(), transcript, feedback: text });
       ev.insertAdjacentHTML('beforeend', String(html`<div class="row" style="margin-top:10px"><button class="btn" id="mk">${icon('bookmark')}${L('Bu senaryoyu tekrar planına ekle', 'Schedule this scenario for review')}</button></div>`));
       $('#mk', ev).onclick = async () => { await addCard({ kind: 'custom', ref: 'scenario:' + scenario.id, front: L('Senaryo: ', 'Scenario: ') + L(scenario.tr, scenario.en), back: L(scenario.goalTr, scenario.goalEn), deck: L('Senaryolar', 'Scenarios') }); toast(L('Planlandı.', 'Scheduled.'), 'ok'); };
       onDone && onDone(text);

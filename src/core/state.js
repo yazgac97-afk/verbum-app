@@ -2,9 +2,9 @@ import { kvGet, kvSet } from './db.js';
 
 // Global app state + bilingual text helper + settings with versioned migration.
 // L('Türkçe', 'English') returns the string for the active interface language.
-export const APP_VERSION = '0.7.0';
+export const APP_VERSION = '0.8.0';
 
-export const HOME_SECTIONS = ['continue', 'word', 'etymology', 'rhetoric', 'challenge', 'review', 'progress', 'masterclass'];
+export const HOME_SECTIONS = ['continue', 'plan', 'word', 'etymology', 'sentence', 'rhetoric', 'challenge', 'quote', 'review', 'progress', 'masterclass'];
 
 const DEFAULTS = {
   schema: 3,
@@ -64,6 +64,7 @@ export const THEMES = {
   ivory: { tr: 'Fildişi Açık', en: 'Ivory Light', bg: '#F7F7F5', surface: '#FFFFFF', ink: '#202124', accent: '#2563EB', dark: false },
   obsidian: { tr: 'Verbum Obsidyen', en: 'Verbum Obsidian', bg: '#0C0D10', surface: '#191C22', ink: '#F1F2F4', accent: '#7195F5', dark: true },
   terminal: { tr: 'İşlem Terminali', en: 'Trading Terminal', bg: '#0A0E13', surface: '#11171F', ink: '#D9E1EA', accent: '#2FB8E0', dark: true },
+  sepia: { tr: 'Sepya okuma', en: 'Sepia reading', bg: '#F3EAD7', surface: '#FBF5E8', ink: '#3A2E22', accent: '#8C3B2E', dark: false },
   tradermath: { tr: 'Trader Math (krem)', en: 'Trader Math (cream)', bg: '#F4EFEC', surface: '#FAF9F7', ink: '#2A2623', accent: '#B11405', dark: false },
   'terminal-light': { tr: 'İşlem Terminali Açık', en: 'Trading Terminal Light', bg: '#EEF1F5', surface: '#FFFFFF', ink: '#0E1621', accent: '#0B6E9E', dark: false },
 };
@@ -95,6 +96,8 @@ export function migrateSettings(saved) {
     s.theme = { midnight: 'graphite', paper: 'ivory', light: 'ivory' }[s.theme] || (THEMES[s.theme] ? s.theme : 'graphite');
     s.schema = 3;
   }
+  // v0.8: new Today sections (daily programme, elegant sentence, quotation) join the user's own order once.
+  if (s.home?.order && !s.home.v08) { for (const id of ['plan', 'sentence', 'quote']) if (!s.home.order.includes(id)) s.home.order.splice(id === 'plan' ? 1 : s.home.order.length, 0, id); s.home.v08 = true; }
   return s;
 }
 
