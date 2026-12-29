@@ -32,7 +32,7 @@ for (const sub of ['latin', 'latin-ext']) {
   for (const [w, st] of [[400, 'normal'], [400, 'italic'], [600, 'normal']]) fonts.push(face('Literata', 'literata', `literata-${sub}-${w}-${st}.woff2`, w, st, sub));
 }
 fonts.push(face('Amiri', 'amiri', 'amiri-arabic-400-normal.woff2', 400, 'normal', 'arabic'));
-// Brand mark (brand/mark.svg) — used for the favicon and the start-up splash.
+// Brand mark (brand/mark.svg) — used for the start-up splash. The tab icon (favicon) is the app icon, brand/app-icon-64.png (v0.8.1).
 const markPath = fs.readFileSync(path.join(root, 'brand/mark.svg'), 'utf8').match(/<path d="([^"]+)"/)[1];
 const favicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0C0D10"/><path fill="#C5AA80" transform="translate(9 9) scale(.72)" d="${markPath}"/></svg>`;
 const splash = `<div class="splash" aria-hidden="true"><svg viewBox="0 0 64 64" width="56" height="56"><path fill="currentColor" d="${markPath}"/></svg><div class="splash-wm">VERBUM</div><div class="splash-tag">LINGUA · RATIO · ELOQUENTIA</div></div>`;
@@ -55,7 +55,7 @@ const htmlDoc = `<!DOCTYPE html>
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#121212">
 <title>Verbum</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,${Buffer.from(favicon).toString('base64')}">
+<link rel="icon" type="image/png" href="data:image/png;base64,${fs.readFileSync(path.join(root, 'brand/app-icon-64.png')).toString('base64')}">
 <style>${fonts.join('')}${css}</style>
 </head><body><div id="app">${splash}</div>
 ${packTags.join('\n')}
