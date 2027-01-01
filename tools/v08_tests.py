@@ -225,7 +225,7 @@ with sync_playwright() as p:
     pg.evaluate("""() => new Promise((res) => { const r = indexedDB.open('verbum'); r.onsuccess = () => { const t = r.result.transaction('kv', 'readwrite'); t.objectStore('kv').put({ k: 'lessons:done', v: { 'vocab.retrieval': { at: new Date().toISOString(), score: 3, of: 4 } } }); t.oncomplete = () => res(); }; })""")
     go(pg, '#/progress', 1400)
     mg = pg.inner_text('.mastery-grid')
-    ok('M1 Mastery by area: lessons (7 tracks), drills, gym', pg.locator('.mastery-grid .card').count() == 3 and pg.locator('.mastery-grid .card').first.locator('.mrow').count() == 7, mg[:300])
+    ok('M1 Mastery by area: lessons (8 tracks incl. v1.0 speaking), drills, gym', pg.locator('.mastery-grid .card').count() == 3 and pg.locator('.mastery-grid .card').first.locator('.mrow').count() == 8, mg[:300])
     ok('M2 Drill mean of last sets (80%) and gym accuracy (75%); 1 try → too few', '80%' in mg and '75%' in mg and ('veri az' in mg or 'too few' in mg), mg)
     ok('M3 Lesson track shows 1/x and 75%', re.search(r'1/\d', mg) and '75%' in mg)
     pg.locator('.mastery-grid').screenshot(path=f'{SHOTS}/mastery.png')

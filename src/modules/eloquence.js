@@ -44,6 +44,7 @@ export async function render(el, params) {
     <div id="studio"></div>
     <div class="section-title"><h2>${L('Konuşma ve yazma görevleri', 'Speaking & writing tasks')}</h2></div>
     <div class="grid g2">
+      <a class="card hover" href="#/speak"><div class="eyebrow">${L('Konuşma', 'Speaking')}</div><h3 style="margin-top:6px">${L('Konuşma Stüdyosu', 'Speaking Studio')}</h3><p class="small ink2">${L('Sesli konuş, ölçümlerini ve koçun yorumunu gör, daha iyi hâlini tekrar söyle.', 'Speak, get measured and coached, say it again better.')}</p></a>
       <a class="card hover" href="#/eloquence/challenge"><div class="eyebrow">${L('Günlük', 'Daily')}</div><h3 style="margin-top:6px">${L('Günün belagat görevi', 'Daily eloquence challenge')}</h3><p class="small ink2">${L('60 saniyelik doğaçlama konuşma + geri bildirim.', 'A 60-second improvised talk + feedback.')}</p></a>
       <a class="card hover" href="#/eloquence/replace"><div class="eyebrow">${L('Araç', 'Tool')}</div><h3 style="margin-top:6px">${L('Bağlamsal kelime değiştirme', 'Contextual word replacement')}</h3><p class="small ink2">${L('Metnindeki muğlak ifadeleri bul; daha kesinlerini öner.', 'Find vague wording and get more precise options.')}</p></a>
     </div>
@@ -79,7 +80,7 @@ function challenge(el, drill) {
       <div class="sp-run"><button class="btn primary" id="rec">${icon(sup.ok ? 'mic' : 'timer')}${sup.ok ? L('Konuşmaya başla', 'Start speaking') : L('Zamanlayıcıyı başlat', 'Start timer')}</button>
         <span id="timer" class="sp-timer" aria-live="off">${fmt(seconds)}</span><span id="recState" class="small muted" aria-live="polite"></span></div>
       <div class="sp-bar" aria-hidden="true"><i id="spBar"></i></div>
-      <div class="notice ${sup.ok ? '' : 'warn'}" style="margin-top:10px">${icon(sup.ok ? 'info' : 'micoff')}<div class="small">${supNote}</div></div>` : ''}
+      <div class="notice ${sup.ok ? '' : 'warn'}" style="margin-top:10px">${icon(sup.ok ? 'info' : 'micoff')}<div class="small">${supNote}${!sup.ok && sup.reason === 'android' ? html` <a href="#/speak/free/${encodeURIComponent(topic)}">${L('Sesle çalışmak için bu konuyu Konuşma Stüdyosu’nda aç →', 'To practise by voice, open this topic in the Speaking Studio →')}</a>` : ''}</div></div>` : ''}
       <label class="field" style="margin-top:12px"><span>${written ? L('Cevabın', 'Your answer') : L('Metin dökümü (düzenleyebilirsin)', 'Transcript (editable)')}</span><textarea class="input" id="tx" style="min-height:140px"></textarea></label>
       <button class="btn primary" id="fb">${L('Geri bildirim al', 'Get feedback')}</button></div>
     <div class="grid g2" style="margin-top:14px"><div class="card" id="stats"><div class="caps">${L('Ölçümler', 'Measurements')}</div><p class="small muted" style="margin-top:6px">${L('Kelime sayısı, dakikadaki kelime, dolgu kelimeleri ve tekrarlar burada görünecek. Bunlar metin dökümünden hesaplanır; ses tonu analizi yapılmaz.', 'Word count, words per minute, fillers and repetitions appear here, computed from the transcript; no acoustic analysis is performed.')}</p></div>

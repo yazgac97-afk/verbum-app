@@ -1778,3 +1778,5 @@ body:not(.tabs-on) .mobile-tabs { display: none !important; }
 .sp-how li{counter-increment:sph;display:flex;gap:6px;align-items:baseline}
 .sp-how li::before{content:counter(sph);display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--surface-2);font-size:11px;font-weight:600;color:var(--ink)}
 .sp-how{counter-reset:sph}
+.dg-t a{display:inline-flex;align-items:center;min-height:32px}
+.dg-t .icon-btn{min-width:32px;min-height:32px}

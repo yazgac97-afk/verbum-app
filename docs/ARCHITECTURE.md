@@ -38,6 +38,15 @@ src/
   modules/lessons.js      #/lessons — lesson reader with self-check and progress
   modules/drills.js       #/drills — AI drill modules (validated sets, AI grading, local sets, history)
   modules/hub.js          #/learn #/practice #/knowledge #/growth (#/explore) card hubs; modules/about.js #/about/<id>
+  core/recorder.js        v1.0 one speaking recorder: Web Speech (continuous) or Android RecognizerIntent loop via VerbumAndroid.listen
+  core/talkstats.js       v1.0 Turkish spoken-text measurements (fillers, hedges, intensifiers, weak verbs, repetition, pace)
+  modules/speak.js        v1.0 #/speak — Konuşma Stüdyosu: speak → measure → coach (verified fixes, improved version) → retry → compare
+  modules/ikna.js         v1.0 #/ikna — structures (builder), principles, objection drill, committed sentences
+  modules/akici.js        v1.0 #/akici — fluency drills (no AI): no-fillers, one sentence, taboo, rapid Q&A, shadowing, reading pace, tongue twisters, words
+  modules/dogru.js        v1.0 #/dogru — expression faults, TDK forms, phrase bank, quiz / say-it-right / use-the-phrases
+  modules/hazirlik.js     v1.0 #/hazirlik — real-talk preparation + objection rehearsal
+  modules/speakstats.js   v1.0 speaking progress + personal recommendations (used by Progress, Today, Studio)
+  data/konusma.js, data/dogru.js  v1.0 task bank, frameworks, objections, drills content, faults, phrase bank
   modules/plan.js         v0.8 #/plan — adaptive daily programme (5/15/30/60 min, morning/afternoon/evening; kv plan:<day>)
   modules/connections.js  v0.8 #/connections/<term> — text-match links across cards, notes, quotes, highlights, books, lessons, techniques
                           (v0.8 also: gym game types/modes + per-type accuracy, commlab interlocutor STYLES, agility drill,

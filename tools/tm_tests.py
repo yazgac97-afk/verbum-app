@@ -70,7 +70,7 @@ with sync_playwright() as p:
     ok('M3 Practice, Knowledge, Progress and Explore hubs render cards', pg.locator('.hub-card').count() >= 6)
     # ── Lessons ──
     go(pg, '#/lessons', 900)
-    ok('L1 Lessons home: 7 tracks and a next-lesson button', pg.locator('[data-track]').count() == 7 and pg.locator('#lsNext').count() == 1)
+    ok('L1 Lessons home: 8 tracks (v1.0 speaking track first) and a next-lesson button', pg.locator('[data-track]').count() == 8 and pg.locator('#lsNext').count() == 1)
     go(pg, '#/lessons/zarif/connectors', 1000)
     t = pg.inner_text('#page')
     ok('L2 Lesson has intuition, concept, worked examples, mistakes, hook, self-check', all(x in t for x in ['Sezgi', 'Kavram', 'Çözümlü örnekler', 'Sık hatalar', 'Hafıza ipucu', 'Kendini dene']))

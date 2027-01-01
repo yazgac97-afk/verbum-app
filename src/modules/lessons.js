@@ -64,6 +64,7 @@ async function lessonView(el, { track: t, lesson: l, i }) {
           <div class="ls-score" id="lsScore" hidden></div></section>
         <section class="ls-more"><div class="row" style="gap:8px;flex-wrap:wrap">
           <button class="btn" id="lsDeep">${icon('spark')}${L('AI ile derinleş', 'Go deeper with AI')}</button>
+          ${l.go ? html`<a class="btn primary" href="${l.go[0]}" id="lsGo">${icon('mic')}${T(l.go[1])}</a>` : ''}
           ${l.drill ? html`<a class="btn" href="#/drills/lesson/${key}" id="lsDrill">${icon('bolt')}${L('Bu dersten AI egzersizi', 'AI drill from this lesson')}</a>` : ''}
           <span class="grow"></span>
           ${prev ? html`<a class="btn ghost" href="#/lessons/${t.id}/${prev.id}">${icon('back')}${L('Önceki', 'Previous')}</a>` : ''}

@@ -2,7 +2,7 @@ import { kvGet, kvSet } from './db.js';
 
 // Global app state + bilingual text helper + settings with versioned migration.
 // L('Türkçe', 'English') returns the string for the active interface language.
-export const APP_VERSION = '0.8.1';
+export const APP_VERSION = '1.0.0';
 
 export const HOME_SECTIONS = ['speak', 'challenge', 'sentence', 'continue', 'plan', 'word', 'etymology', 'rhetoric', 'quote', 'review', 'progress', 'masterclass'];
 
