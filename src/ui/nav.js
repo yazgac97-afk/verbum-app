@@ -4,7 +4,7 @@
 // under it in the sidebar. Group ids stay the same as before (saved collapsed state keeps working).
 export const GROUPS = [
   // v1.0: speaking first. “Konuş” holds everything that makes you speak; “Dil” the Turkish you speak with.
-  { id: 'speakg', hub: 'konus', icon: 'mic', tr: 'Konuş', en: 'Speak', items: ['speak', 'akici', 'ikna', 'commlab', 'persuasion', 'eloquence'] },
+  { id: 'speakg', hub: 'konus', icon: 'mic', tr: 'Konuş', en: 'Speak', items: ['speak', 'akici', 'ikna', 'hazirlik', 'commlab', 'persuasion', 'eloquence'] },
   { id: 'learn', hub: 'learn', icon: 'cap', tr: 'Dil', en: 'Language', items: ['dogru', 'zarif', 'lessons', 'academy', 'rhetoric'] },
   { id: 'practise', hub: 'practice', icon: 'dumbbell', tr: 'Pratik', en: 'Practice', items: ['drills', 'gym', 'review', 'masterclass'] },
   { id: 'knowledge', hub: 'knowledge', icon: 'library', tr: 'Bilgi', en: 'Knowledge', items: ['lexicon', 'atlas', 'library', 'quotes', 'collections', 'connections'] },
@@ -20,6 +20,7 @@ export const SCREENS = {
   ikna: { icon: 'scale', tr: 'İkna Atölyesi', en: 'Persuasion Workshop', d: ['Konuşma yapıları, ikna ilkeleri, itiraz karşılama, kararlı cümle', 'Structures, principles, objections, committed sentences'] },
   akici: { icon: 'bolt', tr: 'Akıcılık Egzersizleri', en: 'Fluency Drills', d: ['Dolgusuz konuşma, tek cümle, tabu, hızlı cevap, gölgeleme, sesli okuma', 'No fillers, one sentence, taboo, rapid answers, shadowing, reading aloud'] },
   dogru: { icon: 'check', tr: 'Doğru Türkçe', en: 'Correct Turkish', d: ['Anlatım bozuklukları, sık yanlış söylenenler, ifade bankası', 'Expression faults, often mis-said words, phrase bank'] },
+  hazirlik: { icon: 'note', tr: 'Konuşma Hazırlığı', en: 'Talk Preparation', d: ['Gerçek bir toplantı ya da sunum için açılış, akış, itirazlar; sonra sesli prova', 'Opening, flow, objections for a real talk; then rehearse'] },
   today: { icon: 'sun', tr: 'Bugün', en: 'Today', d: ['Günün brifingi', 'Your daily briefing'] },
   academy: { icon: 'cap', tr: 'Kelime Akademisi', en: 'Vocabulary Academy', d: ['Kurslar, kelime listeleri, seviyeler', 'Courses, word lists, levels'] },
   atlas: { icon: 'tree', tr: 'Etimoloji Atlası', en: 'Etymology Atlas', d: ['Köken ağaçları ve ilişki grafiği', 'Origin trees and relationship graph'] },
@@ -59,14 +60,14 @@ export const SCREENS = {
 // Mobile bottom tabs (spec §3): Today / Explore / Practice / Library / AI.
 export const MOBILE_TABS = [
   { id: 'today', icon: 'sun', tr: 'Bugün', en: 'Today', match: ['today', 'plan', 'review', 'progress', 'growth', 'settings', 'appearance', 'aisettings'] },
-  { id: 'konus', icon: 'mic', tr: 'Konuş', en: 'Speak', match: ['konus', 'speak', 'akici', 'ikna', 'commlab', 'persuasion', 'eloquence'] },
+  { id: 'konus', icon: 'mic', tr: 'Konuş', en: 'Speak', match: ['konus', 'speak', 'akici', 'ikna', 'hazirlik', 'commlab', 'persuasion', 'eloquence'] },
   { id: 'explore', icon: 'cap', tr: 'Dil', en: 'Language', match: ['explore', 'learn', 'dogru', 'lessons', 'academy', 'rhetoric', 'zarif'] },
   { id: 'practice', icon: 'dumbbell', tr: 'Pratik', en: 'Practice', match: ['practice', 'drills', 'gym', 'masterclass'] },
   { id: 'mentor', icon: 'spark', tr: 'AI', en: 'AI', match: ['mentor'] },
 ];
 
 export const HUBS = {
-  konus: ['speak', 'akici', 'ikna', 'commlab', 'persuasion', 'eloquence'],
+  konus: ['speak', 'akici', 'ikna', 'hazirlik', 'commlab', 'persuasion', 'eloquence'],
   explore: ['dogru', 'zarif', 'lessons', 'academy', 'rhetoric', 'lexicon', 'atlas'],
   practice: ['drills', 'gym', 'review', 'masterclass'],
   learn: ['dogru', 'zarif', 'lessons', 'academy', 'rhetoric'],

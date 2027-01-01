@@ -25,7 +25,10 @@ def mock10(route):
     data = json.loads(r.post_data or '{}'); sysm = data.get('system') if isinstance(data.get('system'), str) else json.dumps(data.get('system'))
     CLOG.append({'system': sysm or '', 'messages': data.get('messages')})
     msg = json.dumps(data.get('messages'), ensure_ascii=False)
-    if 'negotiation coach' in (sysm or ''): text = json.dumps({"puan": 7, "adimlar": {"kabul": True, "netlestir": False, "cevapla": True, "teyit": False}, "iyi": "Kaygıyı kabul ettin.", "gelistir": "Sonunda teyit iste.", "ornek": "Haklı bir soru."}, ensure_ascii=False)
+    if 'speech-preparation coach' in (sysm or ''): text = json.dumps({"ana_mesaj": "Limit artışı riskimizi azaltır.", "acilis": ["Bugün sizden tek bir karar istiyorum.", "Bir rakamla başlayayım: [rakam].", "Kısaca söyleyeyim."], "akis": [{"baslik": "Sorun", "soyle": "Mevcut limit yetmiyor."}, {"baslik": "Çözüm", "soyle": "Limiti artıralım."}], "gerekceler": [{"gerekce": "Talep arttı", "kanit": "[rakam]"}], "itirazlar": [{"itiraz": "Bu çok riskli.", "cevap": "Riski iki önlemle sınırlıyoruz."}, {"itiraz": "Neden şimdi?", "cevap": "Fırsat bu çeyrekte."}], "kapanis": "Cuma gününe kadar onay verirseniz başlarız.", "kacin": ["Sanırım demek"], "kartlar": ["Ana mesaj", "İki önlem"]}, ensure_ascii=False)
+    elif 'Score a spoken reply to an objection' in (sysm or ''): text = json.dumps({"puan": 8, "yorum": "İyi.", "daha_iyi": "Riski sınırlıyoruz."}, ensure_ascii=False)
+    elif 'role-playing a character' in (sysm or ''): text = 'Rakamlarla konuşalım.'
+    elif 'negotiation coach' in (sysm or ''): text = json.dumps({"puan": 7, "adimlar": {"kabul": True, "netlestir": False, "cevapla": True, "teyit": False}, "iyi": "Kaygıyı kabul ettin.", "gelistir": "Sonunda teyit iste.", "ornek": "Haklı bir soru."}, ensure_ascii=False)
     elif 'built a short talk step by step' in (sysm or ''): text = json.dumps({"adimlar": [{"adim": "Görüş", "yorum": "Net."}], "metin": "Stokları azaltalım, çünkü talep düşüyor.", "genel": "İyi bir iskelet.", "puan": 8}, ensure_ascii=False)
     elif 'Judge whether a rewrite keeps the meaning' in (sysm or ''): text = json.dumps({"puan": 9, "yorum": "Net ve kısa.", "daha_iyi": "Bu proje işe yarar."}, ensure_ascii=False)
     elif 'Compare two spoken attempts' in (sysm or ''): text = json.dumps({"gelisme": ["Ana fikri başta verdin"], "kalan": ["Bir örnek ekle"], "odak_tutuldu": True, "puan2": {"netlik": 8, "akicilik": 8, "ikna": 7, "dil": 8}}, ensure_ascii=False)
@@ -165,6 +168,25 @@ with sync_playwright() as p:
     ak = idb(pg, 'sessions', 'akici')
     ok('F6 Fluency sessions saved', len(ak) >= 3, len(ak))
     pg.screenshot(path=f'{SHOTS}/akici_ozet.png')
+    # ── Hazırlık ──
+    go(pg, '#/hazirlik', 900)
+    pg.fill('#pTopic', 'Perşembe komitesinde limit artışı'); pg.fill('#pWho', 'yatırım komitesi'); pg.fill('#pAsk', 'limit onayı')
+    pg.click('#pf button.primary'); pg.wait_for_timeout(1800)
+    ok('H1 Preparation: plan with openers, flow, reasons, objections, close, cue cards', pg.evaluate('location.hash').startswith('#/hazirlik/p/') and 'Bugün sizden tek bir karar' in pg.inner_text('#page') and pg.locator('.hz-card').count() == 2, pg.evaluate('location.hash'))
+    ok('H2 Rehearse buttons: whole talk and objections', pg.locator('a[href*="#/speak/free/"]').count() >= 1 and pg.locator('a[href^="#/hazirlik/itiraz/"]').count() == 1)
+    pg.screenshot(path=f'{SHOTS}/hazirlik.png', full_page=True)
+    pg.click('a[href^="#/hazirlik/itiraz/"]'); pg.wait_for_timeout(800)
+    pg.evaluate("window.__say = 'Haklı bir soru riski iki önlemle sınırlıyoruz'")
+    for k in range(2):
+        pg.click('#rMic'); pg.wait_for_timeout(600); pg.click('#rMic'); pg.click('#rDone'); pg.wait_for_timeout(1000); pg.click('#next'); pg.wait_for_timeout(700)
+    pr = idb(pg, 'sessions', 'prep')
+    ok('H3 Objection rehearsal saved on the preparation', pr and pr[0].get('rehearsals') and pr[0]['rehearsals'][0]['items'][0]['score'] == 8)
+    # ── Canlı prova: voice in roleplay ──
+    go(pg, '#/commlab/listening', 900); pg.click('#go'); pg.wait_for_timeout(500)
+    pg.evaluate("window.__say = 'yani şey seni dinliyorum galiba'")
+    pg.click('#rpMic'); pg.wait_for_timeout(1500)
+    ok('R1 Roleplay: spoken line is sent and the character answers', 'seni dinliyorum' in pg.inner_text('#chat') and 'Rakamlarla konuşalım' in pg.inner_text('#chat'), pg.inner_text('#chat')[:200])
+    ok('R2 Roleplay: fillers/hedges flagged on your line', pg.locator('.rp-flag').count() == 1 and 'dolgu' in pg.inner_text('.rp-flag'))
     ok('S18 No runtime errors (desktop)', not ui_errors(errs), ui_errors(errs)[:3])
     ctx.close()
     # ── Android path (fake bridge) ──

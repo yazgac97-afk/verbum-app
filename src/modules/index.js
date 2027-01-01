@@ -26,6 +26,7 @@ export * as speak from './speak.js';
 export * as ikna from './ikna.js';
 export * as akici from './akici.js';
 export * as dogru from './dogru.js';
+export * as hazirlik from './hazirlik.js';
 export * as connections from './connections.js';
 export * as drills from './drills.js';
 export * as about from './about.js';

@@ -5,6 +5,8 @@ import { ai, aiJSON, aiReady } from '../ai/client.js';
 import { db } from '../core/db.js';
 import { addCard } from '../srs/srs.js';
 import { runAI } from './shared.js';
+import { listenOnce, voiceInputSupport, speakText, stopSpeaking, canSpeak } from '../core/speech.js';
+import { talkStats } from '../core/talkstats.js';
 
 // Shared conversation simulator used by the Communication Lab and the Lowndes × Yes! lab.
 // The character adapts to what the user actually says (no fixed script); evaluation is separate.
@@ -43,7 +45,8 @@ ${style[3] ? style[3] + '\n' : ''}React naturally and specifically to what the u
       <p class="small"><strong>${L('Karşındaki:', 'Your interlocutor:')}</strong> ${L(scenario.who.tr, scenario.who.en)}</p>
       ${strategy ? html`<p class="small"><strong>${L('Seçtiğin strateji:', 'Your chosen strategy:')}</strong> ${strategy}</p>` : ''}</div>
     <div class="chat" id="chat" style="margin-top:14px"></div>
-    <div class="composer"><textarea class="input" id="msg" placeholder="${L('İlk sözünü yaz… (Enter gönderir, Shift+Enter yeni satır)', 'Say your first line… (Enter sends, Shift+Enter new line)')}"></textarea><button class="btn primary" id="send" aria-label="${L('Gönder', 'Send')}">${icon('arrow')}</button></div>
+    <div class="composer"><textarea class="input" id="msg" placeholder="${L('İlk sözünü yaz… (Enter gönderir, Shift+Enter yeni satır)', 'Say your first line… (Enter sends, Shift+Enter new line)')}"></textarea>${voiceInputSupport().ok ? html`<button class="btn rp-mic" id="rpMic" aria-label="${L('Sesle söyle', 'Say it')}" title="${L('Sesle söyle — söylediğin gönderilir', 'Say it — it is sent')}">${icon('mic')}</button>` : ''}<button class="btn primary" id="send" aria-label="${L('Gönder', 'Send')}">${icon('arrow')}</button></div>
+    ${canSpeak() ? html`<label class="row small" style="gap:6px;margin-top:6px;align-items:center"><input type="checkbox" id="rpVoice" ${localStorage.getItem('v-rpvoice') === '0' ? '' : 'checked'}> ${L('Karakterin cevaplarını sesli oku', 'Read the character’s replies aloud')}</label>` : ''}
     <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn sm ghost" id="hint">${icon('bulb')}${L('İpucu iste', 'Ask for a hint')}</button><button class="btn sm ghost" id="undoTurn">${icon('undo')}${L('Son sözümü geri al', 'Take back my last line')}</button>${exportable ? html`<button class="btn sm ghost" id="export">${icon('download')}${L('Dökümü dışa aktar', 'Export transcript')}</button>` : ''}</div>
     <div id="hintBox"></div>
     <div id="eval"></div>`);
@@ -53,14 +56,25 @@ ${style[3] ? style[3] + '\n' : ''}React naturally and specifically to what the u
     const v = $('#msg', el).value.trim(); if (!v) return;
     if (!(await aiReady())) { toast(L('Yapay zekâ yapılandırılmadı — Yapay Zekâ Ayarları açılıyor.', 'AI is not configured — opening AI Settings.'), 'warn'); location.hash = '#/aisettings'; return; }
     $('#msg', el).value = '';
-    add('user', v); history.push({ role: 'user', content: v });
+    const ub = add('user', v); history.push({ role: 'user', content: v });
+    const fs = talkStats(v); if (fs.fillerTotal || fs.hedgeTotal) { const t = document.createElement('div'); t.className = 'tiny rp-flag'; t.textContent = [fs.fillerTotal ? `${fs.fillerTotal} ${L('dolgu', 'filler')}: ${Object.keys(fs.fillers).join(', ')}` : '', fs.hedgeTotal ? `${fs.hedgeTotal} ${L('çekingen', 'hedge')}: ${Object.keys(fs.hedges).join(', ')}` : ''].filter(Boolean).join(' · '); ub?.appendChild?.(t); }
     const d = add('ai', '…');
     try {
       const r = await ai({ system: sys, messages: history, maxTokens: 300, onText: (full) => { d.innerHTML = `<div class="who">${L('Karakter', 'Character')}</div>${md(full)}`; } });
       history.push({ role: 'assistant', content: r });
+      if ($('#rpVoice', el)?.checked) speakText(r.replace(/[*_#>`]/g, ''), lang === 'en' ? 'en' : 'tr');
     } catch (e) { d.innerHTML = `<div class="notice bad">${e.message}</div>`; history.pop(); }
   };
   $('#send', el).onclick = send;
+  $('#rpVoice', el)?.addEventListener('change', (e) => { try { localStorage.setItem('v-rpvoice', e.target.checked ? '1' : '0'); } catch {} if (!e.target.checked) stopSpeaking(); });
+  $('#rpMic', el)?.addEventListener('click', async (e) => {
+    const b = e.currentTarget; if (b.classList.contains('on')) return;
+    stopSpeaking(); b.classList.add('on');
+    const r = await listenOnce(lang === 'en' ? 'en' : 'tr', { timeoutMs: 30000 });
+    b.classList.remove('on');
+    if (r.ok) { const m = $('#msg', el); m.value = (m.value ? m.value.trim() + ' ' : '') + r.text; send(); }
+    else if (r.reason !== 'cancel') toast(L('Ses algılanamadı; yazarak devam edebilirsin.', 'No speech captured; you can type.'), 'warn');
+  });
   let feedback = '';
   // Coaching stays outside the conversation: the character never sees the hint request.
   $('#hint', el).onclick = async () => {
