@@ -187,6 +187,10 @@ with sync_playwright() as p:
     pg.click('#rpMic'); pg.wait_for_timeout(1500)
     ok('R1 Roleplay: spoken line is sent and the character answers', 'seni dinliyorum' in pg.inner_text('#chat') and 'Rakamlarla konuşalım' in pg.inner_text('#chat'), pg.inner_text('#chat')[:200])
     ok('R2 Roleplay: fillers/hedges flagged on your line', pg.locator('.rp-flag').count() == 1 and 'dolgu' in pg.inner_text('.rp-flag'))
+    go(pg, '#/progress', 1200)
+    t = pg.inner_text('.ssp-card')
+    ok('P1 Progress: speaking section with talks, filler rate, coach score, top fillers, focus', '1' in t and 'yani' in t and 'Dolgu kelimesi kullanma' in t and 'İkna çalışması' in t, t[:300])
+    pg.locator('.ssp-card').screenshot(path=f'{SHOTS}/progress_speak.png')
     ok('S18 No runtime errors (desktop)', not ui_errors(errs), ui_errors(errs)[:3])
     ctx.close()
     # ── Android path (fake bridge) ──

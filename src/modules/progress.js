@@ -9,6 +9,7 @@ import { TRACKS } from '../data/lessons.js';
 import { DRILLS } from './drills.js';
 import { GAMES } from './gym.js';
 import { kvGet } from '../core/db.js';
+import { speakingProgress } from './speakstats.js';
 
 // 16 · PROGRESS & ANALYTICS — computed only from your own records. No population comparisons,
 // no "intelligence scores".
@@ -58,8 +59,10 @@ export async function render(el, params = {}) {
   const level = (sc) => (sc == null ? '' : sc >= 80 ? L('ustalık', 'mastery') : sc >= 60 ? L('gelişiyor', 'developing') : L('çalışılmalı', 'needs work'));
   const mrow = (r, unit) => html`<a class="mrow" href="${r.href}"><span class="grow">${r.title}</span><span class="tiny muted">${r.of ? `${r.n}/${r.of}` : `${r.n} ${unit}`}</span><span class="mv ${r.sc == null ? '' : r.sc >= 80 ? 'ok' : r.sc >= 60 ? 'mid' : 'low'}">${r.of && !r.n ? '—' : r.sc == null ? L('veri az', 'too few') : r.sc + '%'}</span><span class="tiny muted ml">${r.of && !r.n ? L('başlanmadı', 'not started') : level(r.sc)}</span></a>`;
   const weakest = cards.filter((c) => c.fsrs.lapses > 0).sort((a, b) => b.fsrs.lapses - a.fsrs.lapses).slice(0, 10);
+  const spHtml = await speakingProgress();
   el.innerHTML = String(html`
     <div class="hero"><h1>${L('İlerleme', 'Progress & Analytics')}</h1><p class="lede">${L('Yalnızca senin kayıtlarından hesaplanır.', 'Computed only from your own records.')}</p><a class="btn sm" href="#/progress/report" style="margin-top:8px">${icon('chart')}${L('Haftalık rapor', 'Weekly report')}</a></div>
+    <div style="margin-bottom:var(--s-5)">${spHtml}</div>
     <div class="row between" style="flex-wrap:wrap;gap:8px;margin-bottom:var(--s-4)"><div class="seg" role="radiogroup" aria-label="${L('Dönem', 'Period')}">${RANGES.map(([d, tr, en]) => html`<button role="radio" data-range="${d}" class="${range === d ? 'on' : ''}" aria-checked="${range === d}">${L(tr, en)}</button>`)}</div><span class="tiny muted">${L('Seçili dönem', 'Selected period')}: ${rangeLabel}</span></div>
     <div class="grid g4 keep2">
       <div class="card stat"><div class="v">${rr.length}</div><div class="l">${L('tekrar', 'reviews')}</div>${info(L('Seçili dönemde verdiğin hatırlama notu sayısı (Tekrar/Zor/İyi/Kolay).', 'Number of recall grades (Again/Hard/Good/Easy) you gave in the selected period.'))}</div>

@@ -1770,3 +1770,7 @@ body:not(.tabs-on) .mobile-tabs { display: none !important; }
 .hz-grid{align-items:start}
 .hz-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px}
 .hz-card{border:1px dashed var(--line-strong,var(--line));border-radius:10px;padding:10px;font-size:var(--t-sm);background:var(--surface-2)}
+.ssp{width:100%;height:auto;max-height:140px;display:block;margin-top:6px;background:var(--surface-2);border-radius:8px}
+.ssp-bar{display:grid;grid-template-columns:70px 1fr 34px;align-items:center;gap:8px;font-size:var(--t-sm);margin-top:6px}
+.ssp-bar i{display:block;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--accent) var(--w),var(--surface-3) var(--w))}
+.ssp-bar b{text-align:right;font-variant-numeric:tabular-nums}
