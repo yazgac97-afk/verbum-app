@@ -3,9 +3,11 @@
 // v0.7 Trader Math-style navigation: a few top-level areas, each a hub page (cards) whose sub-items open
 // under it in the sidebar. Group ids stay the same as before (saved collapsed state keeps working).
 export const GROUPS = [
-  { id: 'learn', hub: 'learn', icon: 'cap', tr: 'Öğren', en: 'Learn', items: ['lessons', 'academy', 'atlas', 'rhetoric', 'eloquence', 'zarif'] },
-  { id: 'practise', hub: 'practice', icon: 'dumbbell', tr: 'Pratik', en: 'Practice', items: ['drills', 'gym', 'review', 'commlab', 'persuasion', 'masterclass'] },
-  { id: 'knowledge', hub: 'knowledge', icon: 'library', tr: 'Bilgi', en: 'Knowledge', items: ['lexicon', 'library', 'quotes', 'collections', 'connections'] },
+  // v1.0: speaking first. “Konuş” holds everything that makes you speak; “Dil” the Turkish you speak with.
+  { id: 'speakg', hub: 'konus', icon: 'mic', tr: 'Konuş', en: 'Speak', items: ['speak', 'akici', 'ikna', 'commlab', 'persuasion', 'eloquence'] },
+  { id: 'learn', hub: 'learn', icon: 'cap', tr: 'Dil', en: 'Language', items: ['dogru', 'zarif', 'lessons', 'academy', 'rhetoric'] },
+  { id: 'practise', hub: 'practice', icon: 'dumbbell', tr: 'Pratik', en: 'Practice', items: ['drills', 'gym', 'review', 'masterclass'] },
+  { id: 'knowledge', hub: 'knowledge', icon: 'library', tr: 'Bilgi', en: 'Knowledge', items: ['lexicon', 'atlas', 'library', 'quotes', 'collections', 'connections'] },
   { id: 'growth', hub: 'growth', icon: 'chart', tr: 'İlerleme', en: 'Progress', items: ['progress'], extra: ['report', 'browse', 'drillhist'] },
   { id: 'personal', hub: 'settings', icon: 'gear', tr: 'Ayarlar', en: 'Settings', items: ['settings', 'appearance', 'aisettings'] },
 ];
@@ -14,6 +16,10 @@ export const TOP = ['today', 'plan'];
 export const AFTER = ['mentor'];
 
 export const SCREENS = {
+  speak: { icon: 'mic', tr: 'Konuşma Stüdyosu', en: 'Speaking Studio', d: ['Konuş, ölç, koçtan geri bildirim al, daha iyisini söyle', 'Speak, measure, get coached, say it better'] },
+  ikna: { icon: 'scale', tr: 'İkna Atölyesi', en: 'Persuasion Workshop', d: ['Konuşma yapıları, ikna ilkeleri, itiraz karşılama, kararlı cümle', 'Structures, principles, objections, committed sentences'] },
+  akici: { icon: 'bolt', tr: 'Akıcılık Egzersizleri', en: 'Fluency Drills', d: ['Dolgusuz konuşma, tek cümle, tabu, hızlı cevap, gölgeleme, sesli okuma', 'No fillers, one sentence, taboo, rapid answers, shadowing, reading aloud'] },
+  dogru: { icon: 'check', tr: 'Doğru Türkçe', en: 'Correct Turkish', d: ['Anlatım bozuklukları, sık yanlış söylenenler, ifade bankası', 'Expression faults, often mis-said words, phrase bank'] },
   today: { icon: 'sun', tr: 'Bugün', en: 'Today', d: ['Günün brifingi', 'Your daily briefing'] },
   academy: { icon: 'cap', tr: 'Kelime Akademisi', en: 'Vocabulary Academy', d: ['Kurslar, kelime listeleri, seviyeler', 'Courses, word lists, levels'] },
   atlas: { icon: 'tree', tr: 'Etimoloji Atlası', en: 'Etymology Atlas', d: ['Köken ağaçları ve ilişki grafiği', 'Origin trees and relationship graph'] },
@@ -22,7 +28,7 @@ export const SCREENS = {
   zarif: { icon: 'bolt', tr: 'Zarif Türkçe', en: 'Refined Turkish', d: ['Bağlaç, fiil ve zamirlerde şık karşılıklar', 'Refined connectors, verbs and pronouns'] },
   gym: { icon: 'dumbbell', tr: 'Pratik Salonu', en: 'Practice Gym', d: ['Odaklı alıştırma oynatıcısı', 'Focused exercise player'] },
   commlab: { icon: 'chat', tr: 'İletişim Laboratuvarı', en: 'Communication Lab', d: ['Senaryolar ve konuşma pratiği', 'Scenarios and speaking practice'] },
-  persuasion: { icon: 'users', tr: 'İkna Laboratuvarı', en: 'Persuasion Lab', d: ['Etik ikna ve sosyal zekâ', 'Ethical persuasion and social intelligence'] },
+  persuasion: { icon: 'users', tr: 'İkna Psikolojisi', en: 'Psychology of Persuasion', d: ['Etik ikna ve sosyal zekâ', 'Ethical persuasion and social intelligence'] },
   masterclass: { icon: 'star', tr: 'Masterclass', en: 'Masterclass', d: ['Lowndes × Yes! öğrenme yolları', 'Lowndes × Yes! learning paths'] },
   lexicon: { icon: 'book', tr: 'Sözlük', en: 'Lexicon', d: ['TR/EN sözlük ve etimoloji', 'TR/EN dictionary and etymology'] },
   library: { icon: 'library', tr: 'Kütüphane', en: 'Library', d: ['Kitapların, okuyucu ve kaynaklı arama', 'Your books, reader and cited search'] },
@@ -40,7 +46,8 @@ export const SCREENS = {
   pro: { icon: 'folder', tr: 'Profesyonel Dil', en: 'Professional Language', d: ['Finans, iş, diplomasi dili', 'Finance, business, diplomacy'] },
   explore: { icon: 'compass', tr: 'Keşfet', en: 'Explore', d: ['Öğrenme alanları', 'Learning areas'], hub: true },
   practice: { icon: 'dumbbell', tr: 'Pratik', en: 'Practice', d: ['Egzersiz, tekrar ve uygulama alanları', 'Drills, review and practice areas'], hub: true },
-  learn: { icon: 'cap', tr: 'Öğren', en: 'Learn', d: ['Dersler, akademi, köken, retorik, üslup', 'Lessons, academy, origins, rhetoric, style'], hub: true },
+  learn: { icon: 'cap', tr: 'Dil', en: 'Language', d: ['Doğru ve zarif Türkçe: anlatım, bağlaçlar, kelime, retorik', 'Correct, refined Turkish: expression, connectors, vocabulary, rhetoric'], hub: true },
+  konus: { icon: 'mic', tr: 'Konuş', en: 'Speak', d: ['Konuşma stüdyosu, canlı prova, ikna, belagat', 'Speaking studio, live rehearsal, persuasion, eloquence'], hub: true },
   knowledge: { icon: 'library', tr: 'Bilgi', en: 'Knowledge', d: ['Sözlük, kitaplar, alıntılar, defter', 'Dictionary, books, quotations, notebook'], hub: true },
   growth: { icon: 'chart', tr: 'İlerleme', en: 'Progress', d: ['Analiz, rapor, kartlar, egzersiz geçmişi', 'Analytics, report, cards, drill history'], hub: true },
   plan: { icon: 'calendar', tr: 'Günlük program', en: 'Daily programme', d: ['Sabah, öğle, akşam; 5–60 dakika, verine göre', 'Morning, afternoon, evening; 5–60 minutes, from your data'] },
@@ -51,18 +58,19 @@ export const SCREENS = {
 
 // Mobile bottom tabs (spec §3): Today / Explore / Practice / Library / AI.
 export const MOBILE_TABS = [
-  { id: 'today', icon: 'sun', tr: 'Bugün', en: 'Today', match: ['today', 'review', 'progress', 'growth', 'settings', 'appearance', 'aisettings'] },
-  { id: 'explore', icon: 'compass', tr: 'Keşfet', en: 'Explore', match: ['explore', 'learn', 'lessons', 'academy', 'atlas', 'rhetoric', 'eloquence', 'zarif', 'lexicon'] },
-  { id: 'practice', icon: 'dumbbell', tr: 'Pratik', en: 'Practice', match: ['practice', 'drills', 'gym', 'commlab', 'persuasion', 'masterclass'] },
-  { id: 'library', icon: 'library', tr: 'Kütüphane', en: 'Library', match: ['library', 'knowledge', 'quotes', 'collections', 'connections'] },
+  { id: 'today', icon: 'sun', tr: 'Bugün', en: 'Today', match: ['today', 'plan', 'review', 'progress', 'growth', 'settings', 'appearance', 'aisettings'] },
+  { id: 'konus', icon: 'mic', tr: 'Konuş', en: 'Speak', match: ['konus', 'speak', 'akici', 'ikna', 'commlab', 'persuasion', 'eloquence'] },
+  { id: 'explore', icon: 'cap', tr: 'Dil', en: 'Language', match: ['explore', 'learn', 'dogru', 'lessons', 'academy', 'rhetoric', 'zarif'] },
+  { id: 'practice', icon: 'dumbbell', tr: 'Pratik', en: 'Practice', match: ['practice', 'drills', 'gym', 'masterclass'] },
   { id: 'mentor', icon: 'spark', tr: 'AI', en: 'AI', match: ['mentor'] },
 ];
 
 export const HUBS = {
-  explore: ['lessons', 'lexicon', 'academy', 'atlas', 'rhetoric', 'eloquence', 'zarif'],
-  practice: ['drills', 'gym', 'review', 'commlab', 'persuasion', 'masterclass'],
-  learn: ['lessons', 'academy', 'atlas', 'rhetoric', 'eloquence', 'zarif'],
-  knowledge: ['lexicon', 'library', 'quotes', 'collections', 'connections'],
+  konus: ['speak', 'akici', 'ikna', 'commlab', 'persuasion', 'eloquence'],
+  explore: ['dogru', 'zarif', 'lessons', 'academy', 'rhetoric', 'lexicon', 'atlas'],
+  practice: ['drills', 'gym', 'review', 'masterclass'],
+  learn: ['dogru', 'zarif', 'lessons', 'academy', 'rhetoric'],
+  knowledge: ['lexicon', 'atlas', 'library', 'quotes', 'collections', 'connections'],
   growth: ['progress', 'report', 'browse', 'drillhist'],
 };
 

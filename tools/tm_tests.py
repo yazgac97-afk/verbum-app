@@ -38,7 +38,7 @@ with sync_playwright() as p:
     go(pg, '#/today', 1000)
     # ── Navigation ──
     tops = pg.eval_on_selector_all('#sidebar .tm-top', 'els => els.map(e => e.getAttribute("href"))')
-    ok('N1 Sidebar areas: Öğren, Pratik, Bilgi, İlerleme, Ayarlar (each opens a hub)', tops == ['#/learn', '#/practice', '#/knowledge', '#/growth', '#/settings'], tops)
+    ok('N1 Sidebar areas (v1.0): Konuş, Dil, Pratik, Bilgi, İlerleme, Ayarlar (each opens a hub)', tops == ['#/konus', '#/learn', '#/practice', '#/knowledge', '#/growth', '#/settings'], tops)
     ok('N2 Today and AI Koç are top-level links', pg.locator('#sidebar .tm-main a[data-nav="today"]').count() == 1 and pg.locator('#sidebar .tm-main a[data-nav="mentor"]').count() == 1)
     pg.click('#sidebar [data-gtoggle="learn"]'); pg.wait_for_timeout(200)
     ok('N3 Chevron collapses an area’s sub-items', pg.evaluate("document.querySelector('[data-group=\"learn\"]').classList.contains('closed')") and not pg.locator('#sidebar [data-group="learn"] a[data-nav="atlas"]').is_visible())
@@ -49,8 +49,8 @@ with sync_playwright() as p:
     ok('N6 New areas in the menu: Dersler, AI Egzersizleri, rapor, kart tarayıcı, egzersiz geçmişi', pg.locator('#sidebar a[data-nav="lessons"]').count() == 1 and pg.locator('#sidebar a[data-nav="drills"]').count() == 1 and pg.locator('#sidebar a[data-xnav="report"]').count() == 1 and pg.locator('#sidebar a[data-xnav="drillhist"]').count() == 1)
     # ── Hubs ──
     go(pg, '#/learn', 1000)
-    ok('H1 Learn hub: one card per area with time and status', pg.locator('#hubGrid .hub-card').count() == 6 and '≈' in pg.inner_text('#hubGrid'))
-    pg.fill('#hubFind', 'köken'); pg.wait_for_timeout(200)
+    ok('H1 Language hub (v1.0): one card per area with time and status', pg.locator('#hubGrid .hub-card').count() == 5 and '≈' in pg.inner_text('#hubGrid'))
+    pg.fill('#hubFind', 'retorik'); pg.wait_for_timeout(200)
     ok('H2 Hub search filters cards', pg.locator('#hubGrid .hub-card:visible').count() == 1)
     pg.fill('#hubFind', ''); pg.click('[data-cat-f="write"]'); pg.wait_for_timeout(200)
     ok('H3 Category filter', pg.locator('#hubGrid .hub-card:visible').count() == 2)

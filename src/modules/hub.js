@@ -66,6 +66,7 @@ export function hub(id) {
     },
   };
 }
+export const konus = hub('konus');
 export const explore = hub('explore');
 export const practice = hub('practice');
 export const learn = hub('learn');

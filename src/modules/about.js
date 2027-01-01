@@ -20,7 +20,7 @@ export async function render(el, params) {
   const track = c.lessons != null && c.lessons !== '' ? TRACKS.find((t) => t.id === c.lessons) : null;
   const done = (await import('../core/db.js').then((m) => m.kvGet('lessons:done', {}))) || {};
   const fav = state.settings.sidebar.favourites || [];
-  const hubName = { learn: L('Öğren', 'Learn'), practice: L('Pratik', 'Practice'), knowledge: L('Bilgi', 'Knowledge'), growth: L('İlerleme', 'Progress') }[c.hub];
+  const hubName = { konus: L('Konuş', 'Speak'), learn: L('Dil', 'Language'), practice: L('Pratik', 'Practice'), knowledge: L('Bilgi', 'Knowledge'), growth: L('İlerleme', 'Progress') }[c.hub];
   el.innerHTML = String(html`<div class="hero" style="max-width:none">${c.hub ? html`<a class="btn ghost sm" href="#/${c.hub}">${icon('back')}${hubName}</a>` : ''}
       <div class="row" style="gap:12px;margin-top:10px;align-items:center"><span class="hc-ic mod-ic">${icon(i.icon)}</span><div class="grow"><h1 style="margin:0">${i.title}</h1><p class="lede" style="margin-top:4px">${i.desc}</p></div>
       ${SCREENS[id] ? html`<button class="icon-btn" id="modStar" aria-pressed="${fav.includes(id)}" title="${fav.includes(id) ? L('Yer iminden çıkar', 'Remove bookmark') : L('Yer imlerine ekle', 'Bookmark')}" aria-label="${L('Yer imi', 'Bookmark')}">${icon('star')}</button>` : ''}</div></div>

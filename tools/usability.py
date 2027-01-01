@@ -436,7 +436,7 @@ with sync_playwright() as p:
     pg.click('#menuBtn'); pg.wait_for_timeout(400)
     check('US phone: menu opens the sidebar drawer', pg.evaluate("document.body.classList.contains('nav-open')"))
     pg.click('#sidebar .tm-top[href="#/learn"]'); pg.wait_for_timeout(600)
-    check('US phone: Learn hub opens from the drawer', pg.evaluate('location.hash') == '#/learn' and 'Etimoloji Atlası' in pg.inner_text('#page'))
+    check('US phone: Learn hub opens from the drawer', pg.evaluate('location.hash') == '#/learn' and 'Zarif Türkçe' in pg.inner_text('#page'))
     pg.click('#menuBtn'); pg.wait_for_timeout(400)
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     pg.click('#aiToggle'); pg.wait_for_timeout(400); pg.screenshot(path=SHOTS + '/aipanel-sheet-390.png')
