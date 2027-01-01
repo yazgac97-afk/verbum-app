@@ -2,6 +2,7 @@ import { html, $, $$, todayKey } from '../core/util.js';
 import { L, state, setSetting, setContext, toast } from '../core/state.js';
 import { icon, progressBar } from '../ui/components.js';
 import { db, kvGet, kvSet } from '../core/db.js';
+import { taskOfDay } from './speak.js';
 import { dueCards } from '../srs/srs.js';
 import { DEVICES } from '../data/curriculum.js';
 import { LOWNDES } from '../data/masterclass-lowndes.js';
@@ -32,7 +33,8 @@ async function facts() {
   const drillToday = (m) => drills.some((s) => s.at.startsWith(iso) && (!m || s.module === m));
   const convToday = sess.some((s) => s.kind === 'conversation' && s.at?.startsWith(iso));
   const visitedToday = async (id) => (await visitsOf(id))?.last?.startsWith(iso);
-  return { today, iso, due: due.length, reviewedToday, dayIndex, weakest, mistakes7, next, todayLess, drillToday, convToday, visitedToday };
+  const kindToday = (k, f = () => true) => sess.some((s) => s.kind === k && (s.day === today || s.at?.startsWith(iso)) && f(s));
+  return { today, iso, due: due.length, reviewedToday, dayIndex, weakest, mistakes7, next, todayLess, drillToday, convToday, visitedToday, kindToday };
 }
 
 const DRILL_NAMES = { meaning: ['Kelime anlamı', 'Word meaning'], synonym: ['Eş anlam ve nüans', 'Synonyms and nuance'], zarif: ['Zarif Türkçe', 'Refined Turkish'], rhetoric: ['Söz sanatı', 'Figures'], fallacy: ['Safsata', 'Fallacies'], eloquence: ['Cümleyi incelt', 'Refine the sentence'], argument: ['Argüman kur', 'Build an argument'], translate: ['Çeviri', 'Translation'], grammar: ['Dil bilgisi', 'Grammar'], cards: ['Kendi kartlarım', 'My cards'], etym: ['Köken okuma', 'Origins'], agility: ['Konuşma çevikliği', 'Conversational agility'] };
@@ -43,16 +45,21 @@ export async function buildProgramme(minutes = state.settings.dailyMinutes || 15
   const dev = DEVICES[f.dayIndex % DEVICES.length], low = LOWNDES[f.dayIndex % LOWNDES.length];
   const ac = currentAcademy();
   const revMins = Math.max(2, Math.min(15, Math.ceil(f.due * 8 / 60)));
+  const tDay = taskOfDay();
   const all = [
+    { id: 'warm', block: 'morning', mins: 2, core: true, icon: 'bolt', href: '#/akici/dolgusuz/30', t: L('Isınma: 30 saniye dolgusuz konuş', 'Warm-up: 30 seconds, no fillers'), why: L('Akıcılık egzersizi; dolgu sayısı ölçülür', 'Fluency drill; fillers are counted'), auto: () => f.kindToday('akici') || f.kindToday('speak', (x) => x.target === 30) },
+    { id: 'talk', block: 'morning', mins: Math.max(3, Math.ceil(tDay.sure / 60) + 3), core: true, icon: 'mic', href: `#/speak/t/${tDay.id}`, t: L('Bugünün konuşması: ', 'Today’s talk: ') + tDay.t, why: L('Konuş, koçun yorumunu al, daha iyi hâlini tekrar söyle', 'Speak, get coached, say it again better'), auto: () => f.kindToday('speak', (x) => x.task === tDay.id) },
     { id: 'review', block: 'morning', mins: revMins, icon: 'repeat', href: '#/review', t: L('Kart tekrarı', 'Card review'), why: f.due ? L(`${f.due} kart bekliyor (kart başına ~8 sn)`, `${f.due} cards due (~8 s per card)`) : L('Bekleyen kart yok; yeni kelimelerle başla', 'No cards due; start with new words'), auto: () => f.due === 0 || f.reviewedToday >= Math.min(20, f.due + f.reviewedToday), core: true },
     { id: 'words', block: 'morning', mins: 4, icon: 'cap', href: '#/academy/daily', t: L('Günün kelimeleri (TR + EN)', 'Words of the day (TR + EN)'), why: L('Yeni kelime, örnek ve köken', 'New words with examples and origins'), auto: () => f.visitedToday('academy'), core: true },
     { id: 'ety', block: 'morning', mins: 3, icon: 'tree', href: '#/atlas', t: L('Günün kökeni', 'Etymology of the day'), why: L('Kaynaklı köken zinciri', 'A sourced origin chain'), auto: () => f.visitedToday('atlas') },
     { id: 'lesson', block: 'afternoon', mins: f.next ? f.next[1].mins : 8, icon: 'layers', href: f.next ? `#/lessons/${f.next[0].id}/${f.next[1].id}` : '#/lessons', t: f.next ? L('Ders: ', 'Lesson: ') + L(...f.next[1].t) : L('Bir dersi tekrar et', 'Revisit a lesson'), why: L('Sıradaki tamamlanmamış ders', 'Your next unfinished lesson'), auto: () => f.todayLess },
     { id: 'device', block: 'afternoon', mins: 3, icon: 'scale', href: `#/rhetoric/device/${dev.id}`, t: L('Retorik teknik: ', 'Rhetorical technique: ') + L(dev.trName, dev.name), why: L('Günün söz sanatı; kendi cümleni kur', 'Figure of the day; write your own sentence'), auto: () => f.visitedToday('rhetoric') },
     { id: 'refine', block: 'afternoon', mins: 6, icon: 'quill', href: '#/drills/eloquence', t: L('Cümle inceltme (AI egzersizi)', 'Sentence refinement (AI drill)'), why: L('Açıklık, yalınlık, ritim', 'Clarity, economy, rhythm'), auto: () => f.drillToday('eloquence') },
-    { id: 'speak', block: 'afternoon', mins: 4, icon: 'mic', href: '#/eloquence/challenge', t: L('Konuşma görevi', 'Speaking challenge'), why: L('60 saniye konuş; hız, dolgu ve tekrar ölçülür', 'Speak 60 seconds; pace, fillers and repetition are measured'), auto: () => f.visitedToday('eloquence') },
+    { id: 'ikna', block: 'afternoon', mins: 5, icon: 'scale', href: f.dayIndex % 2 ? '#/ikna/itiraz' : '#/ikna/guclu', t: f.dayIndex % 2 ? L('İtiraz karşılama', 'Handle objections') : L('Kararlı cümle', 'Committed sentences'), why: L('İkna Atölyesi: sesli, kısa tur', 'Persuasion Workshop: a short spoken round'), auto: () => f.kindToday('ikna') },
+    { id: 'dogru', block: 'afternoon', mins: 4, icon: 'check', href: f.dayIndex % 2 ? '#/dogru/soyle' : '#/dogru/quiz', t: L('Doğru Türkçe', 'Correct Turkish'), why: L('Anlatım bozuklukları ve söyleyiş', 'Expression faults and pronunciation'), auto: () => f.kindToday('dogru') },
     { id: 'lowndes', block: 'evening', mins: 6, icon: 'users', href: `#/masterclass/lowndes/${low.n}`, t: `Lowndes #${low.n}: ${low.name}`, why: L('Lowndes × Yes! alıştırması', 'Lowndes × Yes! exercise'), auto: () => f.visitedToday('masterclass') },
     { id: 'conv', block: 'evening', mins: 10, icon: 'chat', href: '#/commlab', t: L('AI konuşma simülasyonu', 'AI conversation simulation'), why: L('Gerçekçi bir senaryoda pratik ve geri bildirim', 'Practice a realistic scenario with feedback'), auto: () => f.convToday },
+    { id: 'retry', block: 'evening', mins: 3, icon: 'repeat', href: '#/speak', t: L('Bir konuşmanı yeniden söyle', 'Say a talk again'), why: L('Koçun geliştirdiği hâliyle ikinci deneme', 'Second try with the coach’s version'), auto: () => f.kindToday('speak', (x) => !!x.retry) },
     { id: 'review2', block: 'evening', mins: 3, icon: 'repeat', href: '#/review', t: L('Akşam tekrarı', 'Evening review'), why: L('Gün içinde eklenen kartlar', 'Cards added during the day'), auto: () => f.due === 0 && f.reviewedToday > 0 },
   ];
   // Nothing due and nothing reviewed today → no review steps (a step that is "done" without any work would be misleading).

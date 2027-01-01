@@ -7,6 +7,7 @@ import { talkStats } from '../core/talkstats.js';
 import { TABU, QUICK_QS, TEKERLEME, SHADOW, READ_PASSAGES, SUMMARY_PROMPTS } from '../data/konusma.js';
 import { SPEAKING_TOPICS } from '../data/curriculum.js';
 import { recorderUI } from './speak.js';
+import { ZARIF } from '../data/zarif.js';
 
 // v1.0 — AKICILIK EGZERSİZLERİ: short, measurable speaking drills that work without AI.
 // Scores come from counting the recognised text (fillers, words, forbidden words, word match, pace).
@@ -28,6 +29,7 @@ export const DRILLS = [
   { id: 'golge', icon: 'speaker', t: 'Dinle ve tekrarla (gölgeleme)', d: 'İyi kurulmuş bir cümleyi dinle, aynı ritimle tekrar et. Ne kadarını doğru söylediğin ölçülür.' },
   { id: 'oku', icon: 'book', t: 'Sesli oku, hızını ayarla', d: 'Bir paragrafı sesli oku. Hedef: dakikada 110–150 kelime ve eksiksiz okuma.' },
   { id: 'tekerleme', icon: 'repeat', t: 'Tekerleme', d: 'Diksiyon ısınması: tekerlemeyi hızlı ve doğru söyle.' },
+  { id: 'kelime', icon: 'cap', t: 'Kelimeyle konuş', d: 'Kartlarındaki (ya da Zarif Türkçe’deki) üç kelimeyi 60 saniyelik konuşmada doğal biçimde kullan. Öğrendiğin kelime konuşmana geçsin.' },
 ];
 
 export async function render(el, params) {
@@ -39,6 +41,7 @@ export async function render(el, params) {
   if (d === 'golge') return repeatDrill(el, 'golge');
   if (d === 'tekerleme') return repeatDrill(el, 'tekerleme');
   if (d === 'oku') return oku(el);
+  if (d === 'kelime') return kelime(el, params[1] ? decodeURIComponent(params[1]) : '');
   return home(el);
 }
 
@@ -161,5 +164,29 @@ function oku(el) {
       <div class="btn-row" style="margin-top:8px"><button class="btn primary" id="again">${icon('repeat')}${L('Başka paragraf', 'Another passage')}</button></div>`);
     $('#again', el).onclick = () => oku(el);
     await save('oku', L('Sesli oku', 'Read aloud'), r, 100, { wpm, transcript: t });
+  } });
+}
+
+// Use words from your own cards (Turkish word cards first; Zarif Türkçe alternatives as a fallback).
+async function kelime(el, given) {
+  globalThis.verbumCrumb?.(L('Kelimeyle konuş', 'Speak with words'));
+  const cards = (await db.all('cards')).filter((c) => c.lang === 'tr' && (c.kind === 'word' || c.kind === 'custom') && c.front && c.front.split(/\s+/).length <= 2);
+  let pool = shuffle(cards.map((c) => ({ w: c.front, d: String(c.back || '').split('\n')[0].slice(0, 90), src: L('kartın', 'your card') })));
+  if (pool.length < 3) pool = pool.concat(shuffle(ZARIF.flatMap((z) => z.alts.filter((a) => a.reg !== 'eskimis').map((a) => ({ w: a.w, d: z.plain, src: 'Zarif Türkçe' }))))).slice(0, 12);
+  let words = pool.slice(0, 3);
+  if (given) words = [{ w: given, d: '', src: L('seçtiğin kelime', 'your word') }, ...words.filter((x) => x.w !== given)].slice(0, 3);
+  const topic = shuffle(SPEAKING_TOPICS.tr.slice())[0];
+  el.innerHTML = String(html`${head(L('Kelimeyle konuş', 'Speak with words'), `“${topic}”`, L('Bu konuda (ya da istediğin bir konuda) 60 saniye konuş; şu üç kelimeyi doğal biçimde kullan:', 'Talk for 60 seconds and use these three words naturally:'))}
+    <div class="grid g3">${words.map((x, k) => html`<div class="card dg-pick" data-pick="${k}"><b class="serif" style="font-size:var(--t-lg)">${x.w}</b>${x.d ? html`<div class="small ink2">${x.d}</div>` : ''}<div class="tiny muted">${x.src}</div></div>`)}</div>
+    <div class="card" style="margin-top:var(--s-3)"><div id="rec"></div><div id="out" style="margin-top:10px"></div></div>`);
+  recorderUI($('#rec', el), { seconds: 60, label: L('Söylediklerin', 'What you said'), onDone: async (t) => {
+    const toks = norm(t).split(' ');
+    const used = words.map((x) => { const stem = norm(x.w).split(' ')[0]; const root = stem.slice(0, Math.max(4, stem.length - 2)); return toks.some((w) => w.startsWith(root)); });
+    el.querySelectorAll('[data-pick]').forEach((c, k) => c.classList.toggle('used', used[k]));
+    const got = used.filter(Boolean).length; const st = talkStats(t);
+    $('#out', el).innerHTML = String(html`<div class="notice ${got === words.length ? 'ok' : 'warn'}">${icon(got === words.length ? 'ok' : 'warn')}<div class="small"><b>${got}/${words.length}</b> ${L('kelimeyi kullandın.', 'words used.')} ${L('Dolgu', 'Fillers')}: ${st.fillerTotal}</div></div>
+      <div class="btn-row" style="margin-top:8px"><button class="btn primary" id="again">${icon('repeat')}${L('Yeni kelimeler', 'New words')}</button></div>`);
+    $('#again', el).onclick = () => kelime(el, '');
+    await save('kelime', L('Kelimeyle konuş', 'Speak with words'), got, words.length, { words: words.map((x) => x.w), transcript: t });
   } });
 }

@@ -4,7 +4,7 @@ import { kvGet, kvSet } from './db.js';
 // L('Türkçe', 'English') returns the string for the active interface language.
 export const APP_VERSION = '0.8.1';
 
-export const HOME_SECTIONS = ['speak', 'continue', 'plan', 'word', 'etymology', 'sentence', 'rhetoric', 'challenge', 'quote', 'review', 'progress', 'masterclass'];
+export const HOME_SECTIONS = ['speak', 'challenge', 'sentence', 'continue', 'plan', 'word', 'etymology', 'rhetoric', 'quote', 'review', 'progress', 'masterclass'];
 
 const DEFAULTS = {
   schema: 3,
@@ -17,6 +17,7 @@ const DEFAULTS = {
   termAccent: 'cyan',         // Trading Terminal themes: cyan | amber | green
   motion: 'full',             // full | reduced | off
   dailyMinutes: 15,
+  speakFocus: [],
   dailyFormat: 'standard',
   defaultLearningMode: 'standard', // quick | standard | deep
   priorities: ['tr-eloquence', 'en-eloquence', 'etymology', 'rhetoric', 'communication'],
@@ -97,6 +98,7 @@ export function migrateSettings(saved) {
     s.schema = 3;
   }
   // v0.8: new Today sections (daily programme, elegant sentence, quotation) join the user's own order once.
+  if (s.home?.order && !s.home.v10b) { const o = s.home.order.filter((x) => !['speak', 'challenge', 'sentence'].includes(x)); s.home.order = ['speak', 'challenge', 'sentence', ...o]; s.home.hidden = (s.home.hidden || []).filter((x) => x !== 'speak'); s.home.v10 = s.home.v10b = true; }
   if (s.home?.order && !s.home.v10) { if (!s.home.order.includes('speak')) s.home.order.unshift('speak'); s.home.hidden = (s.home.hidden || []).filter((x) => x !== 'speak'); s.home.v10 = true; }
   if (s.home?.order && !s.home.v08) { for (const id of ['plan', 'sentence', 'quote']) if (!s.home.order.includes(id)) s.home.order.splice(id === 'plan' ? 1 : s.home.order.length, 0, id); s.home.v08 = true; }
   return s;

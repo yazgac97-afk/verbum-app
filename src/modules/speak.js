@@ -1,5 +1,5 @@
 import { html, raw, $, uid, todayKey } from '../core/util.js';
-import { L, state, toast, setContext } from '../core/state.js';
+import { L, state, toast, setContext, setSetting } from '../core/state.js';
 import { icon, srcBadge } from '../ui/components.js';
 import { db, kvGet, kvSet } from '../core/db.js';
 import { aiJSON, aiReady } from '../ai/client.js';
@@ -9,13 +9,15 @@ import { talkStats, observations } from '../core/talkstats.js';
 import { speakText, stopSpeaking, canSpeak } from '../core/speech.js';
 import { TASKS, CATS, FRAMEWORKS, OPENERS, CLOSERS } from '../data/konusma.js';
 import { diffHtml } from '../ui/studio.js';
+import { recommendations } from './speakstats.js';
 
 // v1.0 — KONUŞMA STÜDYOSU: the heart of Verbum. Speak (or type) → measurements → coach feedback with an
 // improved version of YOUR talk → say it again → see the difference. Every session is saved on the device.
 const FW = Object.fromEntries(FRAMEWORKS.map((f) => [f.id, f]));
 const DUR = [30, 45, 60, 90, 120, 180];
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-export const taskOfDay = (offset = 0) => TASKS[(Math.floor(Date.now() / 86400000) + offset) % TASKS.length];
+// Today's task rotates daily; if the user chose focus areas, it rotates within those categories.
+export const taskOfDay = (offset = 0) => { const f = state.settings.speakFocus || []; const pool = f.length ? TASKS.filter((t) => f.includes(t.cat)) : TASKS; const list = pool.length ? pool : TASKS; return list[(Math.floor(Date.now() / 86400000) + offset) % list.length]; };
 
 export async function speakSessions() { return (await db.byIndex('sessions', 'kind', 'speak')).sort((a, b) => b.at.localeCompare(a.at)); }
 
@@ -36,14 +38,19 @@ async function home(el) {
   const sup = recorderSupport();
   const t0 = taskOfDay();
   const doneIds = new Set(ses.map((s) => s.task));
+  const recs = ses.length ? await recommendations(3) : [];
   el.innerHTML = String(html`
     <div class="hero"><div class="eyebrow">${L('Konuş', 'Speak')}</div><h1>${L('Konuşma Stüdyosu', 'Speaking Studio')}</h1>
-      <p class="lede">${L('Bir görev seç, konuş, ölçümlerini ve koçun yorumunu gör. Sonra aynı şeyi daha iyi hâliyle bir kez daha söyle. Düzgün ve ikna edici konuşma böyle, tekrar ederek gelişir.', 'Pick a task, speak, see your measurements and the coach’s feedback, then say it again — better.')}</p></div>
+
+      <p class="lede">${L('Bir görev seç, konuş, ölçümlerini ve koçun yorumunu gör. Sonra aynı şeyi daha iyi hâliyle bir kez daha söyle. Düzgün ve ikna edici konuşma böyle, tekrar ederek gelişir.', 'Pick a task, speak, see your measurements and the coach’s feedback, then say it again — better.')}</p>
+      <ol class="sp-how"><li><b>${L('Konuş', 'Speak')}</b> ${L('mikrofona ya da yaz', 'into the mic or type')}</li><li><b>${L('Ölç', 'Measure')}</b> ${L('dolgu, çekingen ifade, hız', 'fillers, hedges, pace')}</li><li><b>${L('Koç', 'Coach')}</b> ${L('düzeltmeler ve daha iyi hâli', 'fixes and a better version')}</li><li><b>${L('Tekrar söyle', 'Say it again')}</b> ${L('farkı gör', 'see the difference')}</li></ol></div>
     <div class="sp-hero card">
       <div class="grow"><div class="caps">${L('Bugünün görevi', 'Today’s task')} · ${CATS.find((c) => c.id === t0.cat).t}</div>
         <h2 style="margin:6px 0 4px">${t0.t}</h2><p class="small ink2" style="margin:0">${t0.brief}</p></div>
       <a class="btn primary lg" href="#/speak/t/${t0.id}" id="spGo">${icon('mic')}${L('Başla', 'Start')}</a>
     </div>
+    <div class="card sp-focus" style="margin-top:var(--s-3)"><div class="row between" style="flex-wrap:wrap;gap:8px"><span class="small"><b>${L('En çok nerede ikna edici konuşmak istiyorsun?', 'Where do you most want to speak persuasively?')}</b> <span class="muted">${L('Bugünün görevi bu alanlardan seçilir.', 'Today’s task is picked from these.')}</span></span></div>
+      <div class="chips" style="margin-top:8px" role="group" aria-label="${L('Odak alanları', 'Focus areas')}">${CATS.map((c) => html`<button class="chip ${(state.settings.speakFocus || []).includes(c.id) ? 'on' : ''}" data-focus="${c.id}" aria-pressed="${(state.settings.speakFocus || []).includes(c.id)}">${c.t}</button>`)}</div></div>
     ${sup.ok ? '' : html`<div class="notice warn" style="margin-top:10px">${icon('micoff')}<div class="small">${L('Bu ortamda sesle yazıya çevirme yok; zamanlayıcıyla konuşup metni yazabilir ya da klavyenin dikte (mikrofon) tuşunu kullanabilirsin.', 'No speech-to-text here; use the timer and type, or keyboard dictation.')}</div></div>`}
     <div class="grid g4 keep2 sp-kpis" style="margin-top:var(--s-4)">
       <div class="stat card"><div class="v">${today}</div><div class="l">${L('bugünkü konuşma', 'talks today')}</div></div>
@@ -51,11 +58,13 @@ async function home(el) {
       <div class="stat card"><div class="v">${avg((s) => s.stats?.fillerRate ?? 0) ?? '—'}</div><div class="l">${L('dolgu / 100 kelime (son 10)', 'fillers / 100 words (last 10)')}</div></div>
       <div class="stat card"><div class="v">${avg((s) => s.ai?.puan ? (s.ai.puan.netlik + s.ai.puan.akicilik + s.ai.puan.ikna + s.ai.puan.dil) / 4 : 0) || '—'}</div><div class="l">${L('koç puanı ort. (10 üzerinden)', 'coach score avg (of 10)')}</div></div>
     </div>
+    ${recs.length ? html`<div class="section-title"><h2>${L('Sana özel', 'For you')}</h2><span class="small muted">${L('Son konuşmalarının ölçümlerinden', 'From your recent talks')}</span></div><div class="grid g3">${recs.map((r) => html`<a class="card hover sp-rec-card" href="${r.href}"><div class="row" style="gap:8px">${icon(r.icon)}<b>${r.t}</b></div><div class="small ink2" style="margin-top:4px">${r.why}</div></a>`)}</div>` : ''}
     <div class="section-title"><h2>${L('Serbest konuşma', 'Free talk')}</h2></div>
     <form class="card row" id="freeF" style="gap:8px;flex-wrap:wrap"><input class="input grow" id="freeQ" placeholder="${L('Kendi konunu yaz: yarınki toplantı, bir fikir, bir olay…', 'Your own topic: tomorrow’s meeting, an idea…')}" aria-label="${L('Konu', 'Topic')}"><button class="btn">${icon('mic')}${L('Bu konuda konuş', 'Talk about this')}</button></form>
     ${CATS.map((c) => html`<div class="section-title"><h2>${c.t}</h2><span class="small muted">${c.d}</span></div>
       <div class="grid gauto">${TASKS.filter((t) => t.cat === c.id).map((t) => html`<a class="card hover sp-task" href="#/speak/t/${t.id}" data-task="${t.id}"><div class="row between"><b>${t.t}</b>${doneIds.has(t.id) ? html`<span class="chip on" title="${L('Daha önce konuştun', 'Done before')}">${icon('check')}</span>` : ''}</div><div class="small ink2" style="margin-top:4px">${t.brief}</div><div class="tiny muted" style="margin-top:6px">${fmt(t.sure)} · ${FW[t.cerceve].t.split(':')[0]}</div></a>`)}</div>`)}
     ${ses.length ? html`<div class="section-title"><h2>${L('Son konuşmaların', 'Your recent talks')}</h2></div><div class="stack">${ses.slice(0, 8).map((s) => html`<a class="card hover row between" href="#/speak/s/${s.id}"><span><b>${s.title}</b><br><span class="tiny muted">${new Date(s.at).toLocaleString('tr-TR')} · ${s.stats.words} ${L('kelime', 'words')} · ${s.stats.fillerTotal} ${L('dolgu', 'fillers')}${s.retry ? ' · ' + L('tekrar edildi', 'retried') : ''}</span></span>${s.ai?.puan ? html`<span class="chip">${Math.round(((s.ai.puan.netlik + s.ai.puan.akicilik + s.ai.puan.ikna + s.ai.puan.dil) / 4) * 10) / 10}/10</span>` : ''}</a>`)}</div>` : ''}`);
+  el.querySelectorAll('[data-focus]').forEach((b) => (b.onclick = async () => { const f = new Set(state.settings.speakFocus || []); f.has(b.dataset.focus) ? f.delete(b.dataset.focus) : f.add(b.dataset.focus); await setSetting('speakFocus', [...f]); home(el); }));
   $('#freeF', el).onsubmit = (e) => { e.preventDefault(); const v = $('#freeQ', el).value.trim(); if (!v) { $('#freeQ', el).focus(); return; } location.hash = '#/speak/free/' + encodeURIComponent(v); };
 }
 
@@ -108,13 +117,14 @@ function session(el, task, freeTopic = '', secsArg = 0, fwArg = '') {
       <div class="stack">
         <div class="card"><div class="row between" style="flex-wrap:wrap;gap:8px"><span class="caps">${L('1 · Konuş', '1 · Speak')}</span>
           <div class="seg" role="radiogroup" aria-label="${L('Süre', 'Duration')}" id="spDur">${DUR.map((d) => html`<button role="radio" data-dur="${d}" class="${d === seconds ? 'on' : ''}" aria-checked="${d === seconds}">${d < 60 ? d + ' sn' : d / 60 + ' dk'}</button>`)}</div></div>
-          <div class="sp-mobhelp">${task ? html`<p class="small" style="margin:10px 0 0">${icon('bulb')} ${task.ipucu}</p>` : ''}
+          <div class="sp-mobhelp"><button class="btn sm ghost" data-model style="margin-top:10px">${icon('speaker')}${L('Önce örnek konuşmayı dinle', 'Hear a model talk first')}</button><div class="sp-model"></div>${task ? html`<p class="small" style="margin:10px 0 0">${icon('bulb')} ${task.ipucu}</p>` : ''}
             <details class="acc"><summary>${L('Yapı', 'Structure')}: ${fw.t}</summary><ol class="sp-fw" style="margin-top:8px">${fw.steps.map(([h, d]) => html`<li><b>${h}</b> — ${d}</li>`)}</ol></details></div>
           <div id="rec1" style="margin-top:12px"></div></div>
         <div id="out"></div>
       </div>
       <aside class="stack sp-side">
         ${task ? html`<div class="card"><div class="caps">${L('İpucu', 'Tip')}</div><p class="small" style="margin:6px 0 0">${task.ipucu}</p></div>` : ''}
+        <div class="card"><div class="caps">${L('Örnek konuşma', 'Model talk')}</div><p class="small ink2" style="margin:6px 0 8px">${L('Önce iyi bir örneği dinlemek istersen: koç bu görev için kısa bir örnek konuşma hazırlar ve sesli okur. Sonra kendi cümlelerinle konuş.', 'Hear a good example first, then speak in your own words.')}</p><button class="btn sm" data-model>${icon('speaker')}${L('Örnek konuşmayı getir', 'Get a model talk')}</button><div class="sp-model"></div></div>
         <div class="card"><div class="caps">${L('Önerilen yapı', 'Suggested structure')}</div><h3 style="margin:6px 0 8px;font-size:var(--t-md)">${fw.t}</h3>
           <ol class="sp-fw">${fw.steps.map(([h, d, ex]) => html`<li><b>${h}</b> — ${d}<div class="tiny muted">“${ex}”</div></li>`)}</ol>
           <a class="tiny" href="#/ikna/fw/${fw.id}">${L('Bu yapıyı öğren →', 'Learn this structure →')}</a></div>
@@ -123,7 +133,28 @@ function session(el, task, freeTopic = '', secsArg = 0, fwArg = '') {
       </aside>
     </div>`);
   const r1 = recorderUI($('#rec1', el), { seconds, label: L('Söylediklerin', 'What you said'), onDone: (t, secs) => analyse(el, { task, title, fw, transcript: t, secs, seconds }) });
+  el.querySelectorAll('[data-model]').forEach((b) => (b.onclick = () => modelTalk(b, b.nextElementSibling, { task, title, fw, seconds })));
   el.querySelectorAll('[data-dur]').forEach((b) => (b.onclick = () => { seconds = Number(b.dataset.dur); el.querySelectorAll('[data-dur]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', String(x === b)); }); r1.setSeconds(seconds); }));
+}
+
+// Model talk: an example answer for this task, cached per task/topic on the device and read aloud.
+async function modelTalk(btn, box, { task, title, fw, seconds }) {
+  const key = 'speak:model:' + (task ? task.id : 'free:' + title.slice(0, 60));
+  let text = await kvGet(key, null);
+  if (!text) {
+    if (!(await aiReady())) { box.innerHTML = String(configureAI(true)); return; }
+    btn.disabled = true; box.innerHTML = String(html`<p class="small"><span class="spinner"></span> ${L('Örnek hazırlanıyor…', 'Preparing a model…')}</p>`);
+    try {
+      const g = await aiJSON({ feature: 'speak', maxTokens: 700, temperature: 0.6, system: 'You are VERBUM\'s Turkish speaking coach. Write a model spoken answer a confident, articulate Turkish professional would give. Natural spoken Turkish, short sentences, no fillers, no invented statistics (use [rakam] when a figure is needed).',
+        prompt: `Task: ${title}${task ? ' — ' + task.brief : ''}\nStructure to follow: ${fw.t} (${fw.steps.map((x) => x[0]).join(' → ')})\nLength: about ${Math.round(seconds * 2.2)} words (${seconds} seconds of speech).\nReturn ONLY JSON {"metin":"örnek konuşma","yapi":["her adım için kısa etiket + ilk birkaç kelime"]}` });
+      text = String(g.metin || '').trim();
+      if (text) await kvSet(key, text);
+    } catch (e) { box.innerHTML = String(html`<p class="tiny muted">${e.message || e}</p>`); btn.disabled = false; return; }
+    btn.disabled = false;
+  }
+  if (!text) return;
+  box.innerHTML = String(html`<div class="sp-better serif" style="font-size:var(--t-sm)">${text}</div><div class="row" style="gap:6px;margin-top:6px">${canSpeak() ? html`<button class="btn sm" data-play>${icon('play')}${L('Dinle', 'Listen')}</button>` : ''}<span class="tiny muted">${srcBadge('AI')} ${L('Ezberleme; fikri ve yapıyı al, kendi cümlelerinle söyle.', 'Don’t memorise; take the idea and structure.')}</span></div>`);
+  box.querySelector('[data-play]')?.addEventListener('click', () => speakText(text.replace(/\[[^\]]+\]/g, ''), 'tr', { rate: 0.95 }));
 }
 
 function statsCard(st, heading) {

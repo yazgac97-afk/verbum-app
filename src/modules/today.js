@@ -13,13 +13,15 @@ import { lookup, summarize } from '../lexicon/lookup.js';
 import { runAI, chainView, uiLang, speak } from './shared.js';
 import { SCREENS } from '../ui/nav.js';
 import { speakSessions, taskOfDay, patterns } from './speak.js';
+import { recommendations } from './speakstats.js';
 import { CATS as SP_CATS } from '../data/konusma.js';
+import { BOZUK, IFADE } from '../data/dogru.js';
 
 // TODAY — a compact daily dashboard: KPIs, today's words, review queue, recommended practice.
 // Stable selection per date (same on every device).
 export const SECTION_NAMES = {
   speak: ['Bugünün konuşma antrenmanı', 'Today’s speaking workout'], continue: ['Devam et ve önerilenler', 'Continue & recommended'], word: ['Günün kelimeleri', 'Words of the day'], etymology: ['Günün kökeni', 'Etymology of the day'],
-  rhetoric: ['Retorik içgörü', 'Rhetoric insight'], challenge: ['İletişim görevi', 'Communication challenge'], review: ['Tekrar kuyruğu', 'Review queue'],
+  rhetoric: ['Retorik içgörü', 'Rhetoric insight'], challenge: ['Günün Türkçesi', 'Turkish of the day'], review: ['Tekrar kuyruğu', 'Review queue'],
   progress: ['İlerleme', 'Progress'], masterclass: ['Masterclass ilkesi', 'Masterclass principle'],
   plan: ['Bugünün programı', 'Today’s programme'], sentence: ['Günün zarif cümlesi', 'Elegant sentence of the day'], quote: ['Günün alıntısı', 'Quotation of the day'],
 };
@@ -89,10 +91,11 @@ export async function render(el, params) {
   const noRetry = spAll.find((x) => !x.retry && x.day !== today);
   const steps = [
     { id: 'warm', icon: 'bolt', t: L('Isınma · 30 saniye dolgusuz konuş', 'Warm-up · 30 seconds, no fillers'), s: `“${warm}”`, href: `#/speak/free/${encodeURIComponent(warm)}/30`, done: spToday.some((x) => x.target === 30 && x.task === 'free') },
-    { id: 'task', icon: 'mic', t: L('Bugünün görevi', 'Today’s task') + ' · ' + tDay.t, s: SP_CATS.find((c) => c.id === tDay.cat).t + ' · ' + Math.round(tDay.sure / 60 * 10) / 10 + ' ' + L('dk', 'min'), href: `#/speak/t/${tDay.id}`, done: spToday.some((x) => x.task === tDay.id) },
+    { id: 'task', icon: 'mic', t: L('Bugünün görevi', 'Today’s task') + ' · ' + tDay.t, s: SP_CATS.find((c) => c.id === tDay.cat).t + ' · ' + (tDay.sure < 60 ? tDay.sure + ' ' + L('sn', 's') : Math.round(tDay.sure / 60 * 10) / 10 + ' ' + L('dk', 'min')), href: `#/speak/t/${tDay.id}`, done: spToday.some((x) => x.task === tDay.id) },
     { id: 'retry', icon: 'repeat', t: L('Daha iyi hâlini söyle', 'Say the better version'), s: L('Bugünkü konuşmanı koçun önerisiyle bir kez daha söyle', 'Say today’s talk again with the coach’s version'), href: spToday[0] ? `#/speak/s/${spToday[0].id}` : `#/speak/t/${tDay.id}`, done: spToday.some((x) => x.retry) },
   ];
   const spDone = steps.filter((x) => x.done).length;
+  const spRec = spAll.length ? (await recommendations(1))[0] : null;
   const nextStep = steps.find((x) => !x.done);
   const cont = nextStep ? { href: nextStep.href, label: nextStep.t } : cont0;
   const weak = last30.some((r) => r.rating < 3);
@@ -110,6 +113,7 @@ export async function render(el, params) {
       <div class="small muted" style="margin-bottom:6px">${spDone}/${steps.length} ${L('adım · yaklaşık 10 dakika', 'steps · about 10 minutes')}</div>${progressBar(spDone / steps.length)}
       ${spFocus[0] ? html`<div class="notice" style="margin:10px 0 4px">${icon('goal')}<div class="small"><b>${L('Bugün dikkat et:', 'Watch today:')}</b> ${spFocus[0].t}</div></div>` : ''}
       ${steps.map((x, i) => html`<a class="rec-row ${x.done ? 'done' : ''}" href="${x.href}" data-step="${x.id}"><span class="ic">${icon(x.done ? 'check' : x.icon)}</span><span class="grow"><div class="t">${i + 1}. ${x.t}</div><div class="s">${x.s}</div></span>${icon('chevron')}</a>`)}
+      ${spRec ? html`<a class="rec-row" href="${spRec.href}" data-step="rec"><span class="ic">${icon(spRec.icon)}</span><span class="grow"><div class="t">${L('Sana özel', 'For you')}: ${spRec.t}</div><div class="s">${spRec.why}</div></span>${icon('chevron')}</a>` : ''}
       ${noRetry && !spToday.length ? html`<p class="tiny muted" style="margin:8px 0 0">${L('Önceki bir konuşmanı henüz tekrar etmedin:', 'You haven’t retried an earlier talk:')} <a href="#/speak/s/${noRetry.id}">${noRetry.title}</a></p>` : ''}</div></section>`,
     continue: () => html`<section class="panel-card" data-s="continue">${head('continue')}<div class="body">
       ${recent.slice(0, 2).map((r) => html`<a class="rec-row" href="${r.href}"><span class="ic">${icon(SCREENS[r.id].icon)}</span><span class="grow"><div class="t clamp2">${r.label}</div><div class="s">${L('Kaldığın yer', 'Where you left off')}</div></span>${icon('chevron')}</a>`)}
@@ -125,9 +129,12 @@ export async function render(el, params) {
       <div id="etyBody" class="small"><span class="skeleton" style="display:block;height:32px"></span></div></div></section>` : '',
     rhetoric: () => quick ? '' : html`<section class="panel-card" data-s="rhetoric">${head('rhetoric', srcBadge('C'))}<div class="body">
       <a class="rec-row" href="#/rhetoric/device/${p.device.id}"><span class="ic">${icon('scale')}</span><span class="grow"><div class="t">${p.device.name} <span class="muted">· ${p.device.trName}</span></div><div class="small ink2 clamp2" style="white-space:normal">${L(p.device.tr, p.device.en)}</div></span></a></div></section>`,
-    challenge: () => html`<section class="panel-card" data-s="challenge">${head('challenge')}<div class="body">
-      <p style="font-size:var(--t-md);font-weight:500;margin:0 0 4px">“${p.topic}”</p><p class="small muted" style="margin:0">${L('60 saniye konuş ya da yaz; yapı, açıklık ve kelime seçimine geri bildirim al.', 'Speak or write for 60 seconds; get feedback on structure, clarity and word choice.')}</p>
-      <div class="row" style="margin-top:10px"><a class="btn sm" href="#/speak/free/${encodeURIComponent(p.topic)}">${icon('mic')}<span>${L('Başla', 'Start')}</span></a><a class="btn ghost sm" href="#/masterclass/lowndes/${p.lowndes.n}"><span>${L('İpucu: Lowndes', 'Tip: Lowndes')} #${p.lowndes.n}</span></a></div></div></section>`,
+    challenge: () => { const bz = BOZUK[p.dayIndex % BOZUK.length]; const cat = IFADE[p.dayIndex % IFADE.length]; const ph = cat.items[Math.floor(p.dayIndex / IFADE.length) % cat.items.length][0];
+      return html`<section class="panel-card" data-s="challenge">${head('challenge', html`<a class="btn ghost sm" href="#/dogru">${icon('check')}<span>${L('Doğru Türkçe', 'Correct Turkish')}</span></a>`)}<div class="body">
+      <div class="small muted">${L('Böyle deme', 'Don’t say')} · ${bz.kat}</div><p style="margin:2px 0 4px"><del>${bz.yanlis}</del></p>
+      <div class="small muted">${L('Böyle de', 'Say')}</div><p style="margin:2px 0 4px;font-family:var(--serif);font-size:var(--t-md)">${bz.dogru}</p><p class="small ink2" style="margin:0 0 10px">${bz.neden}</p>
+      <div class="small muted">${L('Günün ifadesi', 'Phrase of the day')} · ${cat.t}</div><p style="margin:2px 0 0;font-family:var(--serif);font-size:var(--t-md)">${ph}</p>
+      <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><a class="btn sm" href="#/dogru/soyle">${icon('mic')}<span>${L('Doğrusunu söyle', 'Say it right')}</span></a><a class="btn ghost sm" href="#/dogru/kullan">${L('İfadeleri konuşmada kullan', 'Use phrases in a talk')}</a></div></div></section>`; },
     masterclass: () => quick ? '' : html`<section class="panel-card" data-s="masterclass">${head('masterclass', srcBadge('B'))}<div class="body">
       <a class="rec-row" href="#/masterclass/yes/${p.yes.n}"><span class="ic">${icon('star')}</span><span class="grow"><div class="t clamp2" style="white-space:normal">${p.yes.title}</div><div class="s">Yes! · ${L('Bölüm', 'Chapter')} ${p.yes.n} · ${L(...YES_FAMILIES[p.yes.family])}</div></span></a>
       <a class="rec-row" href="#/masterclass/lowndes/${p.lowndes.n}"><span class="ic">${icon('users')}</span><span class="grow"><div class="t clamp2" style="white-space:normal">#${p.lowndes.n} ${p.lowndes.name}</div><div class="s">Lowndes · p. ${p.lowndes.page}</div></span></a></div></section>`,

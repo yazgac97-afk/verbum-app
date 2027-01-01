@@ -132,6 +132,7 @@ function signature(entry, sum, card) {
       </div>
       <div class="btn-row" style="margin-top:var(--s-4)">
         <button class="btn sm ${card ? '' : 'primary'}" data-act="save" ${card ? 'disabled' : ''}>${icon(card ? 'check' : 'bookmark')}${card ? L('Kartlarında', 'In your cards') : L('Kartlara ekle', 'Add to cards')} <kbd class="hide-m">Ctrl S</kbd></button>
+        ${lang === 'tr' ? html`<a class="btn sm" href="#/akici/kelime/${encodeURIComponent(title)}" data-act="speakword">${icon('mic')}${L('Konuşmada kullan', 'Use it in speech')}</a>` : ''}
         <a class="btn sm" href="#/lexicon/@compare/${encodeURIComponent([title, ...sum.synonyms.slice(0, 2)].join('|'))}/${lang}">${icon('scale')}${L('Karşılaştır', 'Compare')}</a>
         <button class="btn sm ghost" data-act="ask">${icon('spark')}${L('Mentor’a sor', 'Ask the Mentor')}</button>
       </div>

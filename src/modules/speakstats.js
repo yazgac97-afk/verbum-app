@@ -55,3 +55,27 @@ export async function speakingProgress({ compact = false } = {}) {
     <div class="row small muted" style="gap:14px;flex-wrap:wrap;margin-top:12px"><span>${L('Akıcılık egzersizi', 'Fluency drills')}: <b>${ak.length}</b></span><span>${L('İkna çalışması', 'Persuasion practice')}: <b>${ik.length}</b></span><span>${L('Doğru Türkçe', 'Correct Turkish')}: <b>${dg.length}</b></span><span>${L('Toplam konuşulan kelime', 'Words spoken')}: <b>${pat.words}</b></span></div>`}
   </div>`;
 }
+
+// Personal recommendations from the last talks' measurements and coach scores (no AI call).
+export async function recommendations(max = 3) {
+  const all = await db.all('sessions');
+  const sp = all.filter((s) => s.kind === 'speak').sort((a, b) => b.at.localeCompare(a.at));
+  const recs = [];
+  if (!sp.length) return [{ icon: 'mic', t: L('İlk konuşmanı yap', 'Do your first talk'), why: L('Öneriler konuşmalarından çıkar; önce bir görev konuş.', 'Recommendations come from your talks.'), href: '#/speak' }];
+  const last = sp.slice(0, 10);
+  const m = (f) => { const v = last.map(f).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const fr = m((s) => s.stats?.fillerRate), hedge = m((s) => s.stats?.hedgeTotal), weak = m((s) => s.stats?.weakRate), longS = m((s) => s.stats?.longSentences);
+  if (fr != null && fr >= 3) recs.push({ w: fr, icon: 'bolt', t: L('Dolgusuz konuşma egzersizi', 'No-filler drill'), why: L(`Son konuşmalarında 100 kelimede ortalama ${r1(fr)} dolgu var; hedef 2’nin altı.`, `Avg ${r1(fr)} fillers per 100 words; target below 2.`), href: '#/akici/dolgusuz/30' });
+  if (hedge != null && hedge >= 1.5) recs.push({ w: hedge * 2, icon: 'scale', t: L('Kararlı cümle turu', 'Committed sentences round'), why: L(`Konuşma başına ortalama ${r1(hedge)} çekingen ifade (“sanırım, galiba…”).`, `Avg ${r1(hedge)} hedges per talk.`), href: '#/ikna/guclu' });
+  if (weak != null && weak >= 8) recs.push({ w: weak / 2, icon: 'quill', t: L('Kısa cümle, kararlı fiil', 'Short sentences, strong verbs'), why: L('“yapmak/etmek” fiillerini sık kullanıyorsun; daha dolu fiillerle söyle.', 'You use do/make verbs a lot.'), href: '#/ikna/ilke/kararli' });
+  if (longS != null && longS >= 1) recs.push({ w: 3, icon: 'target', t: L('Tek cümlede söyle', 'Say it in one sentence'), why: L('Cümlelerin uzuyor; özü tek cümleye sığdırmayı çalış.', 'Your sentences run long.'), href: '#/akici/ozet' });
+  const dims = [['netlik', '#/akici/ozet', L('Netlik', 'Clarity'), L('Tek cümlede söyle', 'One sentence')], ['akicilik', '#/akici/golge', L('Akıcılık', 'Fluency'), L('Dinle ve tekrarla', 'Shadowing')], ['ikna', '#/ikna/itiraz', L('İkna', 'Persuasion'), L('İtiraz karşılama', 'Objections')], ['dil', '#/dogru/soyle', L('Dil', 'Language'), L('Doğrusunu söyle', 'Say it right')]];
+  const scored = dims.map(([k, href, name, drill]) => [k, m((s) => s.ai?.puan?.[k] ?? null), href, name, drill]).filter((x) => x[1] != null).sort((a, b) => a[1] - b[1]);
+  if (scored.length && scored[0][1] < 7.5) { const [, v, href, name, drill] = scored[0]; recs.push({ w: (10 - v), icon: 'goal', t: drill, why: L(`En düşük puan boyutun: ${name} (${r1(v)}/10).`, `Your lowest dimension: ${name} (${r1(v)}/10).`), href }); }
+  if (!sp.slice(0, 5).some((s) => s.retry)) recs.push({ w: 2.5, icon: 'repeat', t: L('Bir konuşmanı daha iyi hâliyle tekrar söyle', 'Say a talk again, better'), why: L('Son 5 konuşmanın hiçbirini tekrar etmedin; gelişme en çok ikinci denemede olur.', 'You haven’t retried any of your last 5 talks.'), href: `#/speak/s/${sp[0].id}` });
+  const cats = new Set(sp.map((s) => s.cat));
+  const { CATS, TASKS } = await import('../data/konusma.js');
+  const untried = CATS.find((c) => !cats.has(c.id));
+  if (untried) { const t = TASKS.find((x) => x.cat === untried.id); recs.push({ w: 1, icon: 'mic', t: L('Yeni alan: ', 'New area: ') + untried.t, why: L('Bu türde hiç konuşmadın: ', 'You haven’t tried this type: ') + t.t, href: `#/speak/t/${t.id}` }); }
+  return recs.sort((a, b) => b.w - a.w).slice(0, max);
+}
